@@ -1,0 +1,40 @@
+CASE_ID: MTG-V2-18
+TITLE: MTG-V2-18 - Hủy Edit không lưu @write
+RUN_ID: CKmvvu96js
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-10-31T04:44:13.757Z
+DURATION_MS: 31488
+RETRY: 0
+SOURCE: test-results/CKmvvu96js/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.433Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "MTG-V2-18"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvvu96js\03-performance-meeting-sch-8be85----Hủy-Edit-không-lưu-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None

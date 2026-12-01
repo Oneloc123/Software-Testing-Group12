@@ -1,0 +1,42 @@
+CASE_ID: CAN-V2-34
+TITLE: CAN-V2-34 - Export chứa dữ liệu và cột đã chọn @write
+RUN_ID: CKmvxav5fo
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:00:56.610Z
+DURATION_MS: 46335
+RETRY: 0
+SOURCE: test-results/CKmvxav5fo/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.381Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "CAN-V2-34"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+export-scope | application/json | (inline body)
+download | application/octet-stream | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-a-cc67b-ữ-liệu-và-cột-đã-chọn-write-chromium\attachments\download-334dcb7fdc8775229e1c8f3215403b251334e508.xlsx
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-a-cc67b-ữ-liệu-và-cột-đã-chọn-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None

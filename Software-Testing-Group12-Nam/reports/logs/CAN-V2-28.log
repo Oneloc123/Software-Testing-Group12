@@ -1,0 +1,40 @@
+CASE_ID: CAN-V2-28
+TITLE: CAN-V2-28 - Cập nhật Mobile tồn tại sau reload @write
+RUN_ID: CKmvvu96js
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-10-31T03:27:09.385Z
+DURATION_MS: 33187
+RETRY: 0
+SOURCE: test-results/CKmvvu96js/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.378Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "CAN-V2-28"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvvu96js\01-recruitment-candidate-a-cd6f7-le-tồn-tại-sau-reload-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None

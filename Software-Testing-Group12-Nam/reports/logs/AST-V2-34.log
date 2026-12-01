@@ -1,0 +1,45 @@
+CASE_ID: AST-V2-34
+TITLE: AST-V2-34 - Asset History liên kết đúng người và Serial @write
+RUN_ID: CKmvxblqmd
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:28:24.769Z
+DURATION_MS: 54763
+RETRY: 0
+SOURCE: test-results/CKmvxblqmd/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.420Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "AST-V2-34"
+  },
+  {
+    "type": "cleanup-retained",
+    "description": "1 owned asset(s) returned; allocation history retained by website policy. See attachment."
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+retained-resources | application/json | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-0baf9--đúng-người-và-Serial-write-chromium\attachments\retained-resources-1e4880b2b298bebf8859edf55403b6aa829b0e8b.json
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-0baf9--đúng-người-và-Serial-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None
