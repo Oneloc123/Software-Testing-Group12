@@ -1,0 +1,40 @@
+CASE_ID: MTG-V2-21
+TITLE: MTG-V2-21 - Đóng editor MoM không lưu @write
+RUN_ID: CKmvxc5a7o
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:37:55.677Z
+DURATION_MS: 30698
+RETRY: 0
+SOURCE: test-results/CKmvxc5a7o/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.435Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "MTG-V2-21"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxc5a7o\03-performance-meeting-not-8d38e--editor-MoM-không-lưu-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None
