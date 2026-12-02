@@ -1,0 +1,40 @@
+CASE_ID: AST-V2-13
+TITLE: AST-V2-13 - Tên tài sản có dấu và ký tự đặc biệt @write
+RUN_ID: CKmvvu96js
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-10-31T04:08:22.314Z
+DURATION_MS: 27417
+RETRY: 0
+SOURCE: test-results/CKmvvu96js/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.394Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "AST-V2-13"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvvu96js\02-assets-asset-create-AST-b7d27-dấu-và-ký-tự-đặc-biệt-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None
