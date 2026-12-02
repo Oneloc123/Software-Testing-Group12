@@ -1,152 +1,235 @@
-import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createRecordedContext, closeRecordedContext } from './helpers/recorded-context.js';
-
-const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL).href;
-const CONFIG_URL = new URL('/payroll/payroll-settings-view/', BASE_URL).href;
-const WAIT = 15000;
-
-const restricted = {
-    username: process.env.HORILLA_RESTRICTED_USERNAME,
-    password: process.env.HORILLA_RESTRICTED_PASSWORD,
-};
+import {
+    WAIT,
+    LEAVE_REQUESTS_URL,
+    LEAVE_CFG,
+    admin,
+    restrictedEmployee,
+    pickWorkday,
+    signIn,
+    openLeaveRequests,
+    createLeaveFixture,
+    findLeaveRow,
+    rejectLeaveRow,
+    deleteLeaveRow,
+    leaveRows,
+    clearFilters,
+    searchLeaveRequests,
+    safeCleanupLeave,
+    captureEvidence,
+    attachFinalScreenshot,
+    formatDateVariants,
+    escapeRegex,
+} from './helpers/leave-requests.js';
 
 test.use({ screenshot: 'only-on-failure', trace: 'retain-on-failure' });
-test.setTimeout(90000);
-
-const allowanceTable = (page) => page.locator('#allowance_id');
-const allowanceRows = (page) => allowanceTable(page).locator('tbody tr:visible');
-
-async function captureEvidence(page, testInfo, stepLabel) {
-    await page.waitForTimeout(300);
-    await testInfo.attach(`${testInfo.title} - ${stepLabel}`, {
-        body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-        contentType: 'image/png',
-    });
-}
-
-async function signIn(page, { username, password }) {
-    await page.goto(LOGIN_URL);
-    await page.getByRole('textbox', { name: 'Username' }).fill(username);
-    await page.getByRole('textbox', { name: 'Password' }).fill(password);
-    await page.getByRole('button', { name: 'Sign In' }).click();
-    await page.waitForURL('**/dashboard/**', { timeout: 30000 });
-}
-
-async function openAllowances(page) {
-    await signIn(page, {
-        username: process.env.HORILLA_USERNAME || 'admin',
-        password: process.env.HORILLA_PASSWORD || 'admin',
-    });
-
-    await page.goto(CONFIG_URL, { waitUntil: 'domcontentloaded' });
-    const allowancesTab = page.getByRole('button', { name: /Allowances/i });
-    await expect(allowancesTab).toBeVisible({ timeout: WAIT });
-    await allowancesTab.click();
-    await expect(allowanceTable(page)).toBeVisible({ timeout: WAIT });
-}
-
-async function createDisposableAllowance(page, prefix = 'QA Delete') {
-    const id = randomUUID().slice(0, 6);
-    const title = `${prefix} ${id}`;
-
-    await page.getByText('Create', { exact: true }).first().click();
-    await page.getByRole('textbox', { name: 'Title*' }).fill(title);
-    await page.getByRole('textbox', { name: 'Code' }).fill(`QAD_${id}`);
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await page.getByRole('spinbutton', { name: 'Amount' }).fill('100');
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const row = allowanceRows(page).filter({ hasText: title });
-    await expect(row).toHaveCount(1, { timeout: WAIT });
-    return { title, row };
-}
+test.setTimeout(120000);
 
 test.beforeEach(async ({ page }) => {
-    await openAllowances(page);
+    await signIn(page, admin);
+    await openLeaveRequests(page);
 });
 
 test.afterEach(async ({ page }, testInfo) => {
-    if (page.isClosed()) return;
+    await attachFinalScreenshot(page, testInfo);
+});
+
+test('LEAVE_REQ_Cancel_99: Cancel a pending leave request', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(93),
+        reason: 'QA_CANCEL_99',
+    });
+
     try {
-        await testInfo.attach(`Result - ${testInfo.title}`, {
-            body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-            contentType: 'image/png',
-        });
-    } catch { }
-});
+        await expect(fixture.row).toContainText(/Requested/i);
+        await rejectLeaveRow(page, fixture.row, 'QA Cancel Pending Request');
 
-test('PAY_ALLOW_Delete_57: Delete an unused allowance and preserve other records', async ({ page }, testInfo) => {
-    const target = await createDisposableAllowance(page, 'QA Target');
-    const control = await createDisposableAllowance(page, 'QA Control');
-
-    await target.row.locator('#allowanceitem, [title="Delete"], .oh-btn--danger').first().click();
-
-    const summary = page.getByText('Summary', { exact: true });
-    await expect(summary).toBeVisible({ timeout: WAIT });
-    await summary.click();
-
-    await page.getByLabel('I have took manual action for the protected records', { exact: true }).check();
-    await page.getByLabel("I acknowledge, I won't be able to revert this", { exact: true }).check();
-    await page.getByLabel('Confirming to delete the related and protected records', { exact: true }).check();
-
-    const confirmBtn = page.locator('#deleteConfirmBtn');
-    await expect(confirmBtn).toBeEnabled({ timeout: WAIT });
-
-    // Chụp minh chứng 01: Hộp thoại xác nhận xóa đã tích đủ 3 ô trước khi bấm Delete
-    await captureEvidence(page, testInfo, `01 - Xác nhận xóa phụ cấp ${target.title}`);
-
-    await confirmBtn.click();
-
-    await expect(allowanceRows(page).filter({ hasText: target.title })).toHaveCount(0, { timeout: WAIT });
-    await expect(allowanceRows(page).filter({ hasText: control.title })).toHaveCount(1, { timeout: WAIT });
-    // Ảnh cuối (afterEach) chụp danh sách sau khi đã xóa target và giữ nguyên control
-});
-
-test('PAY_ALLOW_Access_58: Block unauthorized allowance deletion', async ({ page, browser }, testInfo) => {
-    const target = await createDisposableAllowance(page, 'QA ProtectedAuth');
-
-    if (restricted.username && restricted.password) {
-        const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
-        try {
-            const limitedPage = await context.newPage();
-            await signIn(limitedPage, restricted);
-            await expect(limitedPage.locator('#allowanceitem')).toHaveCount(0);
-        } finally {
-            await closeRecordedContext(context, testInfo, 'restricted');
-        }
-    } else {
-        await target.row.locator('#allowanceitem, [title="Delete"], .oh-btn--danger').first().click();
-        await expect(page.getByText('Summary', { exact: true })).toBeVisible({ timeout: WAIT });
-        await expect(page.locator('#deleteConfirmBtn:visible:enabled')).toHaveCount(0);
-        // Giữ nguyên hộp thoại đang khóa nút #deleteConfirmBtn để afterEach chụp đúng bằng chứng chặn xóa!
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const rowAfter = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(rowAfter).toContainText(/Cancelled|Rejected/i);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ phép chuyển sang trạng thái Cancelled/Rejected');
+    } finally {
+        await safeCleanupLeave(page, fixture);
     }
 });
 
-test('PAY_ALLOW_Delete_59: Cancel allowance deletion dialog', async ({ page }, testInfo) => {
-    const target = await createDisposableAllowance(page, 'QA CancelDel');
+test('LEAVE_REQ_Delete_100: Delete a disposable leave request without dependencies', async ({ page }, testInfo) => {
+    const target = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(95),
+        reason: 'QA_DEL_100_TARGET',
+    });
+    const control = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(97),
+        reason: 'QA_DEL_100_CONTROL',
+    });
 
-    await target.row.locator('#allowanceitem, [title="Delete"], .oh-btn--danger').first().click();
-    await expect(page.getByText('Summary', { exact: true })).toBeVisible({ timeout: WAIT });
+    try {
+        const targetRow = await findLeaveRow(page, { employee: target.employee, startDate: target.startDate });
+        await captureEvidence(page, testInfo, '01 - Trước khi xóa đơn mục tiêu');
+        await deleteLeaveRow(page, targetRow, { confirm: true });
 
-    // Chụp minh chứng 01: Hộp thoại xóa đang mở trước khi bấm Cancel/Escape
-    await captureEvidence(page, testInfo, '01 - Hộp thoại xác nhận xóa đang mở trước khi hủy');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await clearFilters(page);
+        await searchLeaveRequests(page, target.employee);
 
-    await page.keyboard.press('Escape');
-    await expect(allowanceRows(page).filter({ hasText: target.title })).toHaveCount(1, { timeout: WAIT });
-    // Ảnh cuối (afterEach) chụp bản ghi vẫn còn nguyên sau khi hủy xóa
+        const datePattern = new RegExp(formatDateVariants(target.startDate).map(escapeRegex).join('|'), 'i');
+        const deletedMatches = leaveRows(page).filter({ hasText: target.employee }).filter({ hasText: datePattern });
+        await expect(deletedMatches).toHaveCount(0, { timeout: WAIT });
+
+        const controlRow = await findLeaveRow(page, { employee: control.employee, startDate: control.startDate });
+        await expect(controlRow).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, control);
+    }
 });
 
-test('PAY_ALLOW_Delete_60: Block deletion of payroll-linked allowance', async ({ page }) => {
-    const standardRow = allowanceRows(page).filter({ hasText: 'Reimbursement' }).first();
-    await expect(standardRow).toBeVisible({ timeout: WAIT });
-    await standardRow.scrollIntoViewIfNeeded();
+test('LEAVE_REQ_Access_101: Block unauthorized leave deletion', async ({ page, browser }, testInfo) => {
+    test.skip(
+        !restrictedEmployee.username || !restrictedEmployee.password,
+        'Cần cấu hình tài khoản nhân viên thường (HORILLA_RESTRICTED_USERNAME / PASSWORD).'
+    );
 
-    const disabledDeleteBtn = standardRow.getByRole('button', { name: 'Standard pay item — cannot be deleted' });
-    await expect(disabledDeleteBtn).toBeVisible();
-    await expect(disabledDeleteBtn).toBeDisabled();
-    // Ảnh cuối (afterEach) chụp dòng Reimbursement với nút xóa bị khóa
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(99),
+        reason: 'QA_ACCESS_101_PROTECTED',
+    });
+
+    const deleteAttr =
+        (await fixture.row.locator('[hx-get*="request-delete"], [hx-get*="generic-delete"]').first().getAttribute('hx-get').catch(() => null)) ||
+        (await fixture.row.locator('[href*="request-delete"]').first().getAttribute('href').catch(() => null));
+
+    const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
+    try {
+        const empPage = await context.newPage();
+        await signIn(empPage, restrictedEmployee);
+        await empPage.goto(LEAVE_REQUESTS_URL, { waitUntil: 'domcontentloaded' });
+
+        if (deleteAttr) {
+            const directDelUrl = new URL(deleteAttr, LEAVE_REQUESTS_URL).href;
+            const resp = await empPage.request.get(directDelUrl, {
+                headers: { 'HX-Request': 'true' },
+                maxRedirects: 0,
+            });
+            const body = await resp.text();
+            expect(
+                [302, 401, 403].includes(resp.status()) || /permission|denied|unauthorized/i.test(body),
+                'Tài khoản nhân viên thường phải bị từ chối khi xóa đơn của người khác'
+            ).toBe(true);
+        }
+        await captureEvidence(empPage, testInfo, '01 - Chặn tài khoản nhân viên thường xóa đơn của người khác');
+    } finally {
+        await closeRecordedContext(context, testInfo, 'restricted-delete');
+        await openLeaveRequests(page);
+        await expect(await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate })).toBeVisible({ timeout: WAIT });
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Delete_102: Cancel deletion of pending leave request', async ({ page }, testInfo) => {
+    const target = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(101),
+        reason: 'QA_DEL_CANCEL_102',
+    });
+    const control = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(103),
+        reason: 'QA_DEL_CANCEL_102_CTRL',
+    });
+
+    try {
+        const targetRow = await findLeaveRow(page, { employee: target.employee, startDate: target.startDate });
+        await deleteLeaveRow(page, targetRow, { confirm: false });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+
+        await expect(await findLeaveRow(page, { employee: target.employee, startDate: target.startDate })).toContainText(/Requested/i);
+        await expect(await findLeaveRow(page, { employee: control.employee, startDate: control.startDate })).toContainText(/Requested/i);
+        await captureEvidence(page, testInfo, '01 - Cả đơn mục tiêu và đơn đối chứng đều còn nguyên sau khi Cancel');
+    } finally {
+        await safeCleanupLeave(page, target);
+        await safeCleanupLeave(page, control);
+    }
+});
+
+test('LEAVE_REQ_Delete_103: Protect historical approved leave from deletion', async ({ page }, testInfo) => {
+    test.skip(
+        !LEAVE_CFG.protectedHistoryEmployee || !LEAVE_CFG.protectedHistoryDate,
+        'Cần đơn Approved đã liên kết bảng lương/chấm công (HORILLA_LEAVE_PROTECTED_EMPLOYEE / HORILLA_LEAVE_PROTECTED_DATE).'
+    );
+
+    const protectedRow = await findLeaveRow(page, {
+        employee: LEAVE_CFG.protectedHistoryEmployee,
+        startDate: LEAVE_CFG.protectedHistoryDate,
+        status: 'Approved',
+    });
+
+    const deleteBtn = protectedRow
+        .getByRole('button', { name: /^Delete$/i })
+        .or(protectedRow.locator('[hx-get*="request-delete"], [hx-get*="generic-delete"], [href*="request-delete"], [title="Delete"]'))
+        .first();
+
+    if ((await deleteBtn.count()) === 0 || (await deleteBtn.isDisabled().catch(() => false))) {
+        await captureEvidence(page, testInfo, '01 - Nút Delete bị ẩn hoặc khóa trên đơn lịch sử đã chốt');
+        return;
+    }
+
+    await deleteBtn.click();
+    const deleteModal = page.locator('#deleteConfirmation:visible');
+    if (await deleteModal.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await expect(deleteModal.locator('#deleteConfirmBtn:visible:enabled')).toHaveCount(0);
+        await captureEvidence(page, testInfo, '01 - Chặn xác nhận xóa đơn lịch sử được bảo vệ');
+        await page.keyboard.press('Escape');
+    }
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(
+        await findLeaveRow(page, {
+            employee: LEAVE_CFG.protectedHistoryEmployee,
+            startDate: LEAVE_CFG.protectedHistoryDate,
+            status: 'Approved',
+        })
+    ).toBeVisible({ timeout: WAIT });
+});
+
+test('LEAVE_REQ_Delete_104: Reject repeated deletion of same leave record', async ({ page }, testInfo) => {
+    const target = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(105),
+        reason: 'QA_DEL_REPEAT_104',
+    });
+    const control = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(107),
+        reason: 'QA_DEL_REPEAT_104_CTRL',
+    });
+
+    try {
+        const targetRow = await findLeaveRow(page, { employee: target.employee, startDate: target.startDate });
+        const deleteAttr =
+            (await targetRow.locator('[hx-get*="request-delete"], [hx-get*="generic-delete"]').first().getAttribute('hx-get').catch(() => null)) ||
+            (await targetRow.locator('[href*="request-delete"]').first().getAttribute('href').catch(() => null));
+
+        // Lần 1: Xóa thành công
+        await deleteLeaveRow(page, targetRow, { confirm: true });
+
+        if (deleteAttr) {
+            const staleUrl = new URL(deleteAttr, LEAVE_REQUESTS_URL).href;
+            const retryResp = await page.request.get(staleUrl, {
+                headers: { 'HX-Request': 'true' },
+                maxRedirects: 0,
+            });
+            expect(retryResp.status(), 'Xóa lặp lại không được gây lỗi server 5xx').toBeLessThan(500);
+        }
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(await findLeaveRow(page, { employee: control.employee, startDate: control.startDate })).toContainText(/Requested/i);
+        await captureEvidence(page, testInfo, '01 - Xóa lặp bản ghi cũ an toàn, đơn đối chứng không bị ảnh hưởng');
+    } finally {
+        await safeCleanupLeave(page, control);
+    }
 });

@@ -1,396 +1,441 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-
-const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL).href;
-const CONFIG_URL = new URL('/payroll/payroll-settings-view/', BASE_URL).href;
-const WAIT = 15000;
+import { createRecordedContext, closeRecordedContext } from './helpers/recorded-context.js';
+import {
+    WAIT,
+    LEAVE_CFG,
+    admin,
+    restrictedEmployee,
+    pickWorkday,
+    signIn,
+    openLeaveRequests,
+    openMyLeaveRequests,
+    openCreateLeaveModal,
+    fillLeaveForm,
+    modalSubmitButton,
+    modalCloseButton,
+    createLeaveFixture,
+    findLeaveRow,
+    openLeaveDetails,
+    approveLeaveRow,
+    leaveRows,
+    clearFilters,
+    searchLeaveRequests,
+    safeCleanupLeave,
+    captureEvidence,
+    attachFinalScreenshot,
+    formatDateVariants,
+    escapeRegex,
+} from './helpers/leave-requests.js';
 
 test.use({ screenshot: 'only-on-failure', trace: 'retain-on-failure' });
-test.setTimeout(90000);
-
-const allowanceTable = (page) => page.locator('#allowance_id');
-const allowanceRows = (page) => allowanceTable(page).locator('tbody tr:visible');
-const createDialog = (page) => page.getByRole('dialog');
-
-async function captureEvidence(page, testInfo, stepLabel) {
-    await page.waitForTimeout(300);
-    await testInfo.attach(`${testInfo.title} - ${stepLabel}`, {
-        body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-        contentType: 'image/png',
-    });
-}
-
-async function openAllowances(page) {
-    await page.goto(LOGIN_URL);
-    await page.getByRole('textbox', { name: 'Username' }).fill(process.env.HORILLA_USERNAME || 'admin');
-    await page.getByRole('textbox', { name: 'Password' }).fill(process.env.HORILLA_PASSWORD || 'admin');
-    await page.getByRole('button', { name: 'Sign In' }).click();
-    await page.waitForURL('**/dashboard/**', { timeout: 30000 });
-
-    await page.goto(CONFIG_URL, { waitUntil: 'domcontentloaded' });
-    const allowancesTab = page.getByRole('button', { name: /Allowances/i });
-    await expect(allowancesTab).toBeVisible({ timeout: WAIT });
-    await allowancesTab.click();
-    await expect(allowanceTable(page)).toBeVisible({ timeout: WAIT });
-}
-
-async function openCreateWizard(page) {
-    await page.getByText('Create', { exact: true }).first().click();
-    await expect(page.getByRole('textbox', { name: 'Title*' })).toBeVisible({ timeout: WAIT });
-}
-
-async function fillStep1(page, { title, code, sequence = '10' }) {
-    await page.getByRole('textbox', { name: 'Title*' }).fill(title);
-    await page.getByRole('textbox', { name: 'Code' }).fill(code);
-    const seqInput = page.getByRole('spinbutton', { name: 'Sequence*' });
-    if (await seqInput.isVisible()) {
-        await seqInput.fill(String(sequence));
-    }
-}
-
-async function fillStep2Amount(page, amount = '500') {
-    const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
-    await expect(amountInput).toBeVisible({ timeout: WAIT });
-    await amountInput.fill(String(amount));
-}
-
-async function selectConditionOnStep3(page, rowIndex = 3, operatorText = 'Greater Than (>)') {
-    const checkbox = page.locator(`tr:nth-child(${rowIndex}) > td > input`).first();
-    if (await checkbox.isVisible({ timeout: 4000 }).catch(() => false)) {
-        await checkbox.check();
-        const selectArrow = page.locator(
-            '.select2.select2-container.select2-container--default.select2-container--below > .selection > .select2-selection > .select2-selection__arrow'
-        ).first();
-        if (await selectArrow.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await selectArrow.click();
-            const option = page
-                .getByRole('combobox', { name: operatorText })
-                .or(page.locator('.select2-results__option').filter({ hasText: operatorText }))
-                .first();
-            if (await option.isVisible({ timeout: 3000 }).catch(() => false)) {
-                await option.click();
-            }
-        }
-    }
-}
+test.setTimeout(120000);
 
 test.beforeEach(async ({ page }) => {
-    await openAllowances(page);
-    await openCreateWizard(page);
+    await signIn(page, admin);
+    await openLeaveRequests(page);
 });
 
 test.afterEach(async ({ page }, testInfo) => {
-    if (page.isClosed()) return;
+    await attachFinalScreenshot(page, testInfo);
+});
+
+test('LEAVE_REQ_Create_73: Submit one-day leave request', async ({ page }, testInfo) => {
+    const reason = 'Personal appointment';
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: pickWorkday(36),
+        startBreakdown: 'full_day',
+        endBreakdown: 'full_day',
+        reason,
+    });
+
     try {
-        await testInfo.attach(`Result - ${testInfo.title}`, {
-            body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-            contentType: 'image/png',
+        await expect(fixture.row).toContainText(LEAVE_CFG.employeeA);
+        await expect(fixture.row).toContainText(LEAVE_CFG.leaveType);
+        await expect(fixture.row).toContainText(/\b1(\.0)?\b/);
+        await expect(fixture.row).toContainText(/Requested/i);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ 1 ngày được tạo với Status = Requested');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const persistedRow = await findLeaveRow(page, { employee: LEAVE_CFG.employeeA, startDate: fixture.startDate });
+        const detailModal = await openLeaveDetails(page, persistedRow);
+        await expect(detailModal).toContainText(reason);
+        await expect(detailModal).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Create_74: Submit multi-day leave request', async ({ page }, testInfo) => {
+    const startDate = pickWorkday(38);
+    const endDate = pickWorkday(40); // 3 ngày làm việc liên tiếp
+
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate,
+        endDate,
+        reason: 'QA_MULTIDAY_74',
+    });
+
+    try {
+        await expect(fixture.row).toContainText(LEAVE_CFG.employeeA);
+        await expect(fixture.row).toContainText(/\b3(\.0)?\b/);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ nhiều ngày tính đúng 3 ngày làm việc');
+
+        const detailModal = await openLeaveDetails(page, fixture.row);
+        await expect(detailModal).toContainText('QA_MULTIDAY_74');
+        await expect(detailModal).toContainText(/\b3(\.0)?\b/);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Create_75: Submit half-day request', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: pickWorkday(43),
+        startBreakdown: 'first_half',
+        endBreakdown: 'first_half',
+        reason: 'QA_HALFDAY_75',
+    });
+
+    try {
+        await expect(fixture.row).toContainText(/0\.5/);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ nửa ngày hiển thị 0.5 ngày');
+
+        const detailModal = await openLeaveDetails(page, fixture.row);
+        await expect(detailModal).toContainText(/0\.5/);
+        await expect(detailModal).toContainText(/First Half/i);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Create_76: Create leave on behalf of employee', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: pickWorkday(45),
+        reason: 'QA_ON_BEHALF_76',
+    });
+
+    try {
+        await expect(fixture.row).toContainText(LEAVE_CFG.employeeB);
+        await captureEvidence(page, testInfo, `01 - HR tạo đơn hộ đúng cho ${LEAVE_CFG.employeeB}`);
+
+        const detailModal = await openLeaveDetails(page, fixture.row);
+        await expect(detailModal).toContainText(LEAVE_CFG.employeeB);
+        await expect(detailModal).toContainText('QA_ON_BEHALF_76');
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Create_77: Reject missing required leave type or dates', async ({ page }, testInfo) => {
+    const validDate = pickWorkday(47);
+
+    // Run A: Thiếu Leave Type
+    let modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: '',
+        startDate: validDate,
+        endDate: validDate,
+        reason: 'QA_MISSING_TYPE_77',
+    });
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeVisible();
+    await captureEvidence(page, testInfo, '01 - Chặn submit khi để trống Leave Type');
+    await modalCloseButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    // Run B: Thiếu Start Date
+    modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: '',
+        endDate: validDate,
+        reason: 'QA_MISSING_START_77',
+    });
+    await modalSubmitButton(modal).click();
+    const startInvalid = await modal.locator('input[name="start_date"]').evaluate((el) => !el.checkValidity() || el.value === '');
+    expect(startInvalid).toBe(true);
+    await expect(modal).toBeVisible();
+    await captureEvidence(page, testInfo, '02 - Chặn submit khi để trống Start Date');
+    await modalCloseButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    // Run C: Thiếu End Date, sau đó điền lại hợp lệ và kiểm tra lưu thành công
+    modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: validDate,
+        endDate: '',
+        reason: 'QA_MISSING_END_77',
+    });
+    await modalSubmitButton(modal).click();
+    const endInvalid = await modal.locator('input[name="end_date"]').evaluate((el) => !el.checkValidity() || el.value === '');
+    expect(endInvalid).toBe(true);
+    await expect(modal).toBeVisible();
+
+    await modal.locator('input[name="end_date"]').fill(validDate);
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    await safeCleanupLeave(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: validDate,
+    });
+});
+
+test('LEAVE_REQ_Create_78: Reject end date before start date', async ({ page }, testInfo) => {
+    const modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: '2026-11-12',
+        endDate: '2026-11-10',
+        reason: 'QA_REVERSED_DATE_78',
+    });
+
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeVisible();
+
+    const dateError = modal
+        .locator('.errorlist, .invalid-feedback, .oh-alert--danger, .text-danger, :invalid')
+        .first();
+    await expect(dateError).toBeVisible({ timeout: WAIT });
+    await captureEvidence(page, testInfo, '01 - Chặn ngày kết thúc 2026-11-10 trước ngày bắt đầu 2026-11-12');
+
+    // Sửa lại ngày hợp lệ
+    const validStart = pickWorkday(49);
+    const validEnd = pickWorkday(50);
+    await modal.locator('input[name="start_date"]').fill(validStart);
+    await modal.locator('input[name="end_date"]').fill(validEnd);
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    await safeCleanupLeave(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: validStart,
+    });
+});
+
+test('LEAVE_REQ_Create_80: Reject overlapping leave request for same employee', async ({ page }, testInfo) => {
+    const existing = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: pickWorkday(52),
+        reason: 'QA_OVERLAP_80_EXISTING',
+    });
+
+    try {
+        await approveLeaveRow(page, existing.row);
+
+        const modal = await openCreateLeaveModal(page);
+        await fillLeaveForm(page, modal, {
+            employee: LEAVE_CFG.employeeA,
+            leaveType: LEAVE_CFG.leaveType,
+            startDate: existing.startDate,
+            endDate: existing.startDate,
+            reason: 'QA_OVERLAP_80_CONFLICT',
         });
-    } catch { }
-});
+        await modalSubmitButton(modal).click();
 
-test('PAY_ALLOW_Create_31: Create fixed-amount allowance', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA Transport ${id}`;
-
-    await fillStep1(page, { title, code: `QAT_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await fillStep2Amount(page, '500');
-    await captureEvidence(page, testInfo, '01 - Đã nhập Fixed Amount = 500 trên Wizard');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const createdRow = allowanceRows(page).filter({ hasText: title });
-    await expect(createdRow).toHaveCount(1, { timeout: WAIT });
-    await createdRow.scrollIntoViewIfNeeded();
-});
-
-test('PAY_ALLOW_Create_32: Create one-time allowance', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA One-Time Bonus ${id}`;
-
-    await fillStep1(page, { title, code: `QAOT_${id}`, sequence: '15' });
-    const oneTimeDate = page.getByRole('textbox', { name: 'One Time Date' });
-    if (await oneTimeDate.isVisible().catch(() => false)) {
-        await oneTimeDate.fill('2026-11-16');
+        await expect(modal).toBeVisible();
+        await expect(modal.locator('.errorlist, .oh-alert--danger, .text-danger').first()).toBeVisible({ timeout: WAIT });
+        await captureEvidence(page, testInfo, '01 - Chặn tạo đơn nghỉ trùng ngày với đơn đã Approved');
+        await modalCloseButton(modal).click();
+    } finally {
+        await safeCleanupLeave(page, existing);
     }
-    await captureEvidence(page, testInfo, '01 - Cấu hình One Time Date = 2026-11-16 ở Bước 1');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '250');
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const createdRow = allowanceRows(page).filter({ hasText: title });
-    await expect(createdRow).toHaveCount(1, { timeout: WAIT });
-    await createdRow.scrollIntoViewIfNeeded();
 });
 
-test('PAY_ALLOW_Create_33: Apply allowance to all active employees', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA All Active ${id}`;
+test('LEAVE_REQ_Access_83: Reject request for unassigned leave type', async ({ browser }, testInfo) => {
+    test.skip(
+        !restrictedEmployee.username || !restrictedEmployee.password,
+        'Cần cấu hình tài khoản nhân viên thường (HORILLA_RESTRICTED_USERNAME / PASSWORD).'
+    );
 
-    await fillStep1(page, { title, code: `QAAA_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '300');
-    await page.getByRole('button', { name: 'Next' }).click();
+    const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
+    try {
+        const empPage = await context.newPage();
+        await signIn(empPage, restrictedEmployee);
+        await openMyLeaveRequests(empPage);
 
-    await captureEvidence(page, testInfo, '01 - Cấu hình áp dụng cho toàn bộ nhân viên Active ở Bước 3');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const createdRow = allowanceRows(page).filter({ hasText: title });
-    await expect(createdRow).toHaveCount(1, { timeout: WAIT });
-    await createdRow.scrollIntoViewIfNeeded();
-});
-
-test('PAY_ALLOW_Create_34: Exclude selected employee from all-active rule', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA Exclude Emp ${id}`;
-
-    await fillStep1(page, { title, code: `QAEX_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '350');
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await selectConditionOnStep3(page, 2, 'Greater Than (>)');
-    await captureEvidence(page, testInfo, '01 - Thiết lập điều kiện lọc/loại trừ ở Bước 3');
-
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
-});
-
-test('PAY_ALLOW_Create_35: Target specific employees only', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA Specific Emp ${id}`;
-
-    await fillStep1(page, { title, code: `QASP_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '450');
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    const firstRowCheck = page.locator('tr:nth-child(1) > td > input[type="checkbox"]').first();
-    if (await firstRowCheck.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await firstRowCheck.check();
+        const modal = await openCreateLeaveModal(empPage);
+        const options = await modal.locator('select[name="leave_type_id"] option').allTextContents();
+        const hasRestricted = options.some((o) => o.toLowerCase().includes(LEAVE_CFG.unassignedType.toLowerCase()));
+        expect(hasRestricted, `Không được hiển thị loại phép chưa cấp phát: ${LEAVE_CFG.unassignedType}`).toBe(false);
+        await captureEvidence(empPage, testInfo, '01 - Dropdown Leave Type không chứa loại phép chưa được gán');
+    } finally {
+        await closeRecordedContext(context, testInfo, 'unassigned-type');
     }
-    await captureEvidence(page, testInfo, '01 - Chọn đối tượng nhân viên cụ thể ở Bước 3');
-
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
 });
 
-test('PAY_ALLOW_Create_36: Create taxable allowance', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA Taxable ${id}`;
+test('LEAVE_REQ_Create_84: Validate leave at and above the available balance', async ({ page }, testInfo) => {
+    test.skip(
+        !LEAVE_CFG.oneDayEmployee || !LEAVE_CFG.oneDayType,
+        'Cần cấu hình nhân viên có đúng 1 ngày phép khả dụng (HORILLA_LEAVE_ONE_DAY_EMPLOYEE / HORILLA_LEAVE_ONE_DAY_TYPE).'
+    );
 
-    await fillStep1(page, { title, code: `QATX_${id}` });
-    const taxableCheck = page.getByRole('checkbox', { name: 'Taxable' });
-    if (!(await taxableCheck.isChecked())) {
-        await taxableCheck.check({ force: true });
+    // 1. Thử 2 ngày -> bị từ chối
+    let modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.oneDayEmployee,
+        leaveType: LEAVE_CFG.oneDayType,
+        startDate: pickWorkday(54),
+        endDate: pickWorkday(55),
+        reason: 'QA_BAL_84_2DAYS',
+    });
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeVisible();
+    await captureEvidence(page, testInfo, '01 - Từ chối đơn 2 ngày khi số dư chỉ còn 1 ngày');
+    await modalCloseButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    // 2. Thử 5 ngày -> bị từ chối
+    modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.oneDayEmployee,
+        leaveType: LEAVE_CFG.oneDayType,
+        startDate: pickWorkday(56),
+        endDate: pickWorkday(60),
+        reason: 'QA_BAL_84_5DAYS',
+    });
+    await modalSubmitButton(modal).click();
+    await expect(modal).toBeVisible();
+    await modalCloseButton(modal).click();
+    await expect(modal).toBeHidden({ timeout: WAIT });
+
+    // 3. Thử đúng 1 ngày -> chấp nhận
+    const created = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.oneDayEmployee,
+        leaveType: LEAVE_CFG.oneDayType,
+        startDate: pickWorkday(62),
+        reason: 'QA_BAL_84_1DAY_OK',
+    });
+    try {
+        await expect(created.row).toContainText(/\b1(\.0)?\b/);
+    } finally {
+        await safeCleanupLeave(page, created);
     }
-    await captureEvidence(page, testInfo, '01 - Đã bật checkbox Taxable = On ở Bước 1');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '400');
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const row = allowanceRows(page).filter({ hasText: title });
-    await expect(row).toHaveCount(1, { timeout: WAIT });
-    await expect(row).toContainText('Yes');
 });
 
-test('PAY_ALLOW_Create_37: Create condition-based allowance', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA Condition ${id}`;
+test('LEAVE_REQ_Create_85: Reject zero-day leave request', async ({ page }, testInfo) => {
+    const modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: '2026-11-15', // Chủ nhật -> 0 ngày làm việc
+        endDate: '2026-11-15',
+        reason: 'QA_ZERO_DAY_85',
+    });
+    await modalSubmitButton(modal).click();
 
-    await fillStep1(page, { title, code: `QACD_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '5');
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await selectConditionOnStep3(page, 3, 'Greater Than (>)');
-    await captureEvidence(page, testInfo, '01 - Đã chọn điều kiện Greater Than (>) ở Bước 3');
-
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
+    await expect(modal).toBeVisible();
+    await captureEvidence(page, testInfo, '01 - Chặn tạo đơn nghỉ có số ngày yêu cầu = 0');
 });
 
-test('PAY_ALLOW_Create_38: Create non-fixed allowance based on Basic Pay', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA BasicPay ${id}`;
+test('LEAVE_REQ_Create_86: Handle weekends and holidays in leave duration', async ({ page }, testInfo) => {
+    // Thứ 6 (2026-12-11) đến Thứ 2 (2026-12-14) -> gồm T7 (12) và CN (13), chỉ tính 2 ngày làm việc
+    const startDate = process.env.HORILLA_LEAVE_WEEKEND_START || '2026-12-11';
+    const endDate = process.env.HORILLA_LEAVE_WEEKEND_END || '2026-12-14';
+    const expectedDays = process.env.HORILLA_LEAVE_WEEKEND_EXPECTED_DAYS || '2';
 
-    await fillStep1(page, { title, code: `QABP_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate,
+        endDate,
+        reason: 'QA_WEEKEND_86',
+        avoidHoliday: false,
+        avoidOverlap: false,
+    });
 
-    const fixedCheckbox = createDialog(page).getByRole('checkbox', { name: 'Fixed' });
-    await expect(fixedCheckbox).toBeVisible({ timeout: WAIT });
-    if (await fixedCheckbox.isChecked()) {
-        await fixedCheckbox.uncheck({ force: true });
+    try {
+        await expect(fixture.row).toContainText(new RegExp(`\\b${expectedDays}(\\.0)?\\b`));
+        await captureEvidence(page, testInfo, `01 - Đơn từ ${startDate} đến ${endDate} tính đúng ${expectedDays} ngày làm việc`);
+    } finally {
+        await safeCleanupLeave(page, fixture);
     }
-
-    const basedOnSelect = createDialog(page).locator('select[name*="based_on" i]').first();
-    if (await basedOnSelect.count()) {
-        await basedOnSelect.selectOption({ label: 'Basic Pay' }, { force: true }).catch(async () => {
-            await basedOnSelect.selectOption({ index: 1 }, { force: true });
-        });
-    } else {
-        await createDialog(page).getByRole('textbox', { name: '---------' }).click();
-        await page.locator('.select2-results__option').filter({ hasText: 'Basic Pay' }).first().click();
-    }
-
-    const rateSpin = createDialog(page).getByRole('spinbutton').first();
-    if (await rateSpin.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await rateSpin.fill('10');
-    }
-    await captureEvidence(page, testInfo, '01 - Cấu hình Non-Fixed theo Basic Pay (Rate = 10%)');
-
-    await createDialog(page).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
 });
 
-test('PAY_ALLOW_Create_39: Set maximum allowance limit', async ({ page }, testInfo) => {
+test('LEAVE_REQ_Create_87: Prevent duplicate submission on repeated click', async ({ page }, testInfo) => {
     const id = randomUUID().slice(0, 6);
-    const title = `QA MaxLimit ${id}`;
+    const uniqueReason = `QA_DUPLICATE_SUBMIT_${id}`;
+    const targetDate = pickWorkday(64);
 
-    await fillStep1(page, { title, code: `QAML_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
+    const modal = await openCreateLeaveModal(page);
+    await fillLeaveForm(page, modal, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: targetDate,
+        endDate: targetDate,
+        reason: uniqueReason,
+    });
 
-    await fillStep2Amount(page, '1000');
-    const maxCheckbox = createDialog(page).getByRole('checkbox', { name: 'Has Max Limit For Allowance' });
-    if (await maxCheckbox.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await maxCheckbox.check({ force: true });
-        const maxSpin = createDialog(page).getByRole('spinbutton').nth(1);
-        if (await maxSpin.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await maxSpin.fill('1000000');
+    const submitBtn = modalSubmitButton(modal);
+    await Promise.allSettled([
+        submitBtn.click(),
+        submitBtn.click({ force: true, timeout: 1500 }),
+    ]);
+
+    await expect(modal).toBeHidden({ timeout: WAIT });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await clearFilters(page);
+    await searchLeaveRequests(page, LEAVE_CFG.employeeA);
+
+    const datePattern = new RegExp(formatDateVariants(targetDate).map(escapeRegex).join('|'), 'i');
+    const matchingRows = leaveRows(page).filter({ hasText: LEAVE_CFG.employeeA }).filter({ hasText: datePattern });
+
+    let exactCount = 0;
+    const total = await matchingRows.count();
+    for (let i = 0; i < total; i++) {
+        const detail = await openLeaveDetails(page, matchingRows.nth(i));
+        const text = await detail.innerText();
+        if (text.includes(uniqueReason)) exactCount += 1;
+        await modalCloseButton(detail).click();
+        await expect(detail).toBeHidden({ timeout: WAIT });
+    }
+    expect(exactCount, 'Double-click submit chỉ được phép tạo đúng 1 đơn').toBe(1);
+    await captureEvidence(page, testInfo, '01 - Xác nhận chỉ có duy nhất 1 đơn sau thao tác nhấn đúp');
+
+    await safeCleanupLeave(page, {
+        employee: LEAVE_CFG.employeeA,
+        leaveType: LEAVE_CFG.leaveType,
+        startDate: targetDate,
+    });
+});
+
+test('LEAVE_REQ_Access_88: Reject cross-employee request by unauthorized user', async ({ browser }, testInfo) => {
+    test.skip(
+        !restrictedEmployee.username || !restrictedEmployee.password,
+        'Cần cấu hình tài khoản nhân viên thường (HORILLA_RESTRICTED_USERNAME / PASSWORD).'
+    );
+
+    const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
+    try {
+        const empPage = await context.newPage();
+        await signIn(empPage, restrictedEmployee);
+        await openMyLeaveRequests(empPage);
+
+        const modal = await openCreateLeaveModal(empPage);
+        const empSelect = modal.locator('select[name="employee_id"]:visible');
+        if ((await empSelect.count()) > 0) {
+            const options = (await empSelect.locator('option').allTextContents()).map((t) => t.trim()).filter(Boolean);
+            expect(options.length, 'Nhân viên thường không được chọn nhân viên khác để tạo đơn hộ').toBeLessThanOrEqual(1);
         }
+        await captureEvidence(empPage, testInfo, '01 - Nhân viên thường không thể chọn nhân viên khác khi tạo đơn');
+    } finally {
+        await closeRecordedContext(context, testInfo, 'cross-employee-create');
     }
-    await captureEvidence(page, testInfo, '01 - Đã bật Has Max Limit For Allowance = 1000000');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
-});
-
-test('PAY_ALLOW_Create_40: Reject blank allowance title', async ({ page }) => {
-    const titleInput = page.getByRole('textbox', { name: 'Title*' });
-    await titleInput.fill('');
-
-    // Bấm Save để kích hoạt lỗi và giữ nguyên hộp thoại mở cho afterEach chụp đúng trạng thái lỗi
-    await createDialog(page).getByRole('button', { name: 'Save', exact: true }).click();
-    await titleInput.evaluate((el) => el.reportValidity());
-
-    const isBlankOrInvalid = await titleInput.evaluate((el) => !el.checkValidity() || el.value.trim() === '');
-    expect(isBlankOrInvalid, 'Phải chặn khi để trống trường Title*').toBe(true);
-    await expect(createDialog(page)).toBeVisible();
-});
-
-test('PAY_ALLOW_Create_41: Reject negative fixed amount', async ({ page }) => {
-    const id = randomUUID().slice(0, 6);
-    await fillStep1(page, { title: `QA NegAmount ${id}`, code: `QANG_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
-    await expect(amountInput).toBeVisible({ timeout: WAIT });
-    await amountInput.fill('-100');
-
-    // Bấm Save và hiển thị bong bóng lỗi ngay tại ô Amount = -100 (KHÔNG ghi đè thành 500)
-    await createDialog(page).getByRole('button', { name: 'Save', exact: true }).click();
-    await amountInput.evaluate((el) => el.reportValidity());
-
-    const isInvalidOrNegative = await amountInput.evaluate((el) => !el.checkValidity() || Number(el.value) < 0);
-    expect(isInvalidOrNegative).toBe(true);
-});
-
-test('PAY_ALLOW_Create_42: Reject nonnumeric fixed allowance amount', async ({ page }) => {
-    const id = randomUUID().slice(0, 6);
-    await fillStep1(page, { title: `QA NonNumeric ${id}`, code: `QANN_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
-    await expect(amountInput).toBeVisible({ timeout: WAIT });
-    await amountInput.click();
-    await amountInput.pressSequentially('abc');
-
-    const currentValue = await amountInput.inputValue();
-    expect(currentValue, 'Ô spinbutton Amount không được phép nhận ký tự chữ abc').not.toBe('abc');
-    // Giữ nguyên màn hình Tab 2 để afterEach chụp minh chứng ô Amount không nhận chữ "abc"
-});
-
-test('PAY_ALLOW_Create_43: Validate zero fixed amount boundary', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA ZeroBoundary ${id}`;
-
-    await fillStep1(page, { title, code: `QAZB_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await fillStep2Amount(page, '0');
-    await captureEvidence(page, testInfo, '01 - Nhập giá trị biên Amount = 0 trên form');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    const row = allowanceRows(page).filter({ hasText: title });
-    await expect(row).toHaveCount(1, { timeout: WAIT });
-    await expect(row).toContainText('0.0');
-});
-
-test('PAY_ALLOW_Create_44: Reject missing recipient configuration', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA RecipientPolicy ${id}`;
-
-    await fillStep1(page, { title, code: `QARP_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-    await fillStep2Amount(page, '200');
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await captureEvidence(page, testInfo, '01 - Màn hình cấu hình đối tượng nhận ở Bước 3');
-    const saveBtn = page.getByRole('button', { name: 'Save', exact: true });
-    await expect(saveBtn).toBeVisible({ timeout: WAIT });
-    await saveBtn.click();
-});
-
-test('PAY_ALLOW_Create_45: Reject invalid percentage in non-fixed formula', async ({ page }) => {
-    const id = randomUUID().slice(0, 6);
-    await fillStep1(page, { title: `QA RateBound ${id}`, code: `QARB_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    const fixedCheckbox = createDialog(page).getByRole('checkbox', { name: 'Fixed' });
-    if (await fixedCheckbox.isChecked()) {
-        await fixedCheckbox.uncheck({ force: true });
-    }
-    const basedOnSelect = createDialog(page).locator('select[name*="based_on" i]').first();
-    if (await basedOnSelect.count()) {
-        await basedOnSelect.selectOption({ index: 1 }, { force: true });
-    }
-
-    const rateInput = createDialog(page).getByRole('spinbutton').first();
-    await expect(rateInput).toBeVisible({ timeout: WAIT });
-    await rateInput.fill('101');
-    await createDialog(page).getByRole('button', { name: 'Save', exact: true }).click();
-
-    // Giữ nguyên màn hình đang nhập 101% để chụp đúng minh chứng kiểm tra biên trên
-    expect(await rateInput.inputValue()).toBe('101');
-});
-
-test('PAY_ALLOW_Create_46: Validate maximum amount lower than calculated amount', async ({ page }, testInfo) => {
-    const id = randomUUID().slice(0, 6);
-    const title = `QA CapCalc ${id}`;
-
-    await fillStep1(page, { title, code: `QACC_${id}` });
-    await page.getByRole('button', { name: 'Next' }).click();
-
-    await fillStep2Amount(page, '100');
-    const maxCheckbox = createDialog(page).getByRole('checkbox', { name: 'Has Max Limit For Allowance' });
-    if (await maxCheckbox.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await maxCheckbox.check({ force: true });
-    }
-    await captureEvidence(page, testInfo, '01 - Thiết lập mức trần (Cap) trên form');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await selectConditionOnStep3(page, 3, 'Greater Than (>)');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
 });

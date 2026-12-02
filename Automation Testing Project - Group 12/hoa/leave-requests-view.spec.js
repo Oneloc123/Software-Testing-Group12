@@ -1,185 +1,427 @@
 import { test, expect } from '@playwright/test';
 import { createRecordedContext, closeRecordedContext } from './helpers/recorded-context.js';
-
-const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL).href;
-const CONFIG_URL = new URL('/payroll/payroll-settings-view/', BASE_URL).href;
-const WAIT = 15000;
-
-const admin = {
-    username: process.env.HORILLA_USERNAME || 'admin',
-    password: process.env.HORILLA_PASSWORD || 'admin',
-};
-const restricted = {
-    username: process.env.HORILLA_RESTRICTED_USERNAME,
-    password: process.env.HORILLA_RESTRICTED_PASSWORD,
-};
+import {
+    WAIT,
+    LEAVE_REQUESTS_URL,
+    LEAVE_CFG,
+    admin,
+    restrictedEmployee,
+    restrictedManager,
+    pickWorkday,
+    signIn,
+    openLeaveRequests,
+    clearFilters,
+    searchLeaveRequests,
+    leaveRows,
+    modalCloseButton,
+    createLeaveFixture,
+    findLeaveRow,
+    openLeaveDetails,
+    approveLeaveRow,
+    rejectLeaveRow,
+    selectDropdown,
+    confirmPromptIfPresent,
+    waitForLeaveListUpdate,
+    safeCleanupLeave,
+    captureEvidence,
+    attachFinalScreenshot,
+} from './helpers/leave-requests.js';
 
 test.use({ screenshot: 'only-on-failure', trace: 'retain-on-failure' });
-test.setTimeout(90000);
-
-const allowanceTable = (page) => page.locator('#allowance_id');
-const allowanceRows = (page) => allowanceTable(page).locator('tbody tr:visible');
-const searchInput = (page) => page.getByRole('textbox', { name: 'Search Input' });
-
-async function captureEvidence(page, testInfo, stepLabel) {
-    await page.waitForTimeout(300);
-    await testInfo.attach(`${testInfo.title} - ${stepLabel}`, {
-        body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-        contentType: 'image/png',
-    });
-}
-
-async function signIn(page, { username, password }) {
-    await page.goto(LOGIN_URL);
-    await page.getByRole('textbox', { name: 'Username' }).fill(username);
-    await page.getByRole('textbox', { name: 'Password' }).fill(password);
-    await page.getByRole('button', { name: 'Sign In' }).click();
-    await page.waitForURL('**/dashboard/**', { timeout: 30000 });
-}
-
-async function openAllowances(page) {
-    await page.goto(CONFIG_URL, { waitUntil: 'domcontentloaded' });
-    const allowancesTab = page.getByRole('button', { name: /Allowances/i });
-    await expect(allowancesTab).toBeVisible({ timeout: WAIT });
-    await allowancesTab.click();
-    await expect(allowanceTable(page)).toBeVisible({ timeout: WAIT });
-}
-
-async function showAllAllowanceColumns(page) {
-    await page.getByRole('button', { name: 'Customize columns' }).click();
-    const selectAllCheckbox = page.getByRole('checkbox', { name: 'Select all columns' });
-    const selectAllLabel = page
-        .getByRole('group', { name: 'Customize columns' })
-        .locator('label')
-        .filter({ hasText: 'Select All' });
-
-    await expect(selectAllCheckbox.or(selectAllLabel).first()).toBeVisible({ timeout: WAIT });
-    if (!(await selectAllCheckbox.isChecked())) {
-        if (await selectAllLabel.isVisible()) {
-            await selectAllLabel.click();
-        } else {
-            await selectAllCheckbox.check({ force: true });
-        }
-    }
-    if (!(await selectAllCheckbox.isChecked())) {
-        await selectAllCheckbox.check({ force: true });
-    }
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: /Allowances/i }).click();
-}
+test.setTimeout(120000);
 
 test.beforeEach(async ({ page }) => {
     await signIn(page, admin);
-    await openAllowances(page);
+    await openLeaveRequests(page);
 });
 
 test.afterEach(async ({ page }, testInfo) => {
-    if (page.isClosed()) return;
+    await attachFinalScreenshot(page, testInfo);
+});
+
+test('LEAVE_REQ_List_61: Display leave requests and statuses', async ({ page }, testInfo) => {
+    const reqPending = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(2),
+        reason: 'QA_LIST_61_PENDING',
+    });
+    const reqApproved = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(4),
+        reason: 'QA_LIST_61_APPROVED',
+    });
+
     try {
-        await testInfo.attach(`Result - ${testInfo.title}`, {
-            body: await page.screenshot({ fullPage: true, timeout: 5000 }),
-            contentType: 'image/png',
-        });
-    } catch { }
-});
+        await approveLeaveRow(page, reqApproved.row);
 
-test('PAY_ALLOW_List_26: Display allowance cards', async ({ page }, testInfo) => {
-    await showAllAllowanceColumns(page);
+        const pendingRow = await findLeaveRow(page, { employee: reqPending.employee, startDate: reqPending.startDate });
+        await expect(pendingRow).toContainText(reqPending.leaveType);
+        await expect(pendingRow).toContainText(/Requested/i);
 
-    await expect(page.locator('#allowance_id-1-title-header').getByText('Allowance', { exact: true })).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-2-get_is_taxable_display-header').getByText('Taxable')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-3-get_is_condition_based-header').getByText('Condition Based')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-4-condition_based_display-header').getByText('Condition')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-5-get_is_fixed-header').getByText('Fixed')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-6-amount-header').getByText('Amount')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-7-get_based_on_display-header').getByText('Based On')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-8-rate-header').getByText('Rate')).toBeVisible({ timeout: WAIT });
-    await expect(page.locator('#allowance_id-9-get_model_history-header').getByText('History')).toBeVisible({ timeout: WAIT });
-    await expect(allowanceTable(page).getByText('Actions')).toBeVisible({ timeout: WAIT });
+        const approvedRow = await findLeaveRow(page, { employee: reqApproved.employee, startDate: reqApproved.startDate });
+        await expect(approvedRow).toContainText(reqApproved.leaveType);
+        await expect(approvedRow).toContainText(/Approved/i);
 
-    // Chụp minh chứng 01: Ngay khi hiển thị đủ 10 cột trước khi reload
-    await captureEvidence(page, testInfo, '01 - Danh sách Allowances hiển thị đủ 10 cột');
+        await captureEvidence(page, testInfo, '01 - Danh sách Leave Requests hiển thị Requested và Approved');
 
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /Allowances/i }).click();
-    await showAllAllowanceColumns(page);
-    await expect(allowanceTable(page).getByText('Actions')).toBeVisible({ timeout: WAIT });
-    // Ảnh cuối (afterEach) sẽ chụp danh sách ổn định sau khi reload
-});
-
-test('PAY_ALLOW_View_27: Open allowance details', async ({ page }, testInfo) => {
-    await page.getByRole('link', { description: 'Edit', exact: true }).first().click();
-
-    const titleBox = page.getByRole('textbox', { name: 'Title*' });
-    await expect(titleBox).toBeVisible({ timeout: WAIT });
-    const savedTitle = await titleBox.inputValue();
-    expect(savedTitle.trim().length).toBeGreaterThan(0);
-
-    await expect(page.getByRole('textbox', { name: 'Code' })).toBeVisible();
-    await expect(page.getByRole('spinbutton', { name: 'Sequence*' })).toBeVisible();
-
-    // Chụp minh chứng 01: Tab 1 (Basics) đang mở hiển thị chi tiết Title*, Code, Sequence*
-    await captureEvidence(page, testInfo, '01 - Chi tiết Allowance ở Tab 1 (Basics)');
-
-    await page.getByRole('button', { name: 'Next' }).click();
-    await expect(page.getByRole('heading', { name: 'How much' })).toBeVisible({ timeout: WAIT });
-
-    // Giữ nguyên hộp thoại chi tiết ở Tab 2 (Amount) để afterEach chụp đúng màn hình chi tiết cấu hình tiền
-});
-
-test('PAY_ALLOW_Access_28: Restrict allowance management access', async ({ page, browser }, testInfo) => {
-    if (restricted.username && restricted.password) {
-        const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
-        try {
-            const empPage = await context.newPage();
-            await signIn(empPage, restricted);
-            await empPage.goto(CONFIG_URL);
-            await expect(empPage.getByText('Create', { exact: true })).toHaveCount(0);
-            await captureEvidence(empPage, testInfo, '01 - Tài khoản nhân viên bị chặn quyền cấu hình Allowances');
-        } finally {
-            await closeRecordedContext(context, testInfo, 'restricted');
-        }
-    } else {
-        await page.getByRole('button', { name: 'Taxable', exact: true }).click();
-        await expect(allowanceTable(page)).toBeVisible({ timeout: WAIT });
-        await captureEvidence(page, testInfo, '01 - Lọc nhanh các phụ cấp Taxable');
-
-        await page.getByRole('button', { name: 'Fixed', exact: true }).click();
-        await expect(allowanceTable(page)).toBeVisible({ timeout: WAIT });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(await findLeaveRow(page, { employee: reqPending.employee, startDate: reqPending.startDate })).toContainText(/Requested/i);
+        await expect(await findLeaveRow(page, { employee: reqApproved.employee, startDate: reqApproved.startDate })).toContainText(/Approved/i);
+    } finally {
+        await safeCleanupLeave(page, reqPending);
+        await safeCleanupLeave(page, reqApproved);
     }
 });
 
-test('PAY_ALLOW_View_29: Filter allowances by matching title and clear search', async ({ page }, testInfo) => {
-    const firstAllowanceName = (await allowanceRows(page).first().locator('td').nth(1).innerText()).trim();
-    const search = searchInput(page);
+test('LEAVE_REQ_View_62: Open leave request details', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(6),
+        reason: 'QA_VIEW_62_REASON',
+    });
 
-    await search.fill(firstAllowanceName);
-    await search.press('Enter');
+    try {
+        const modal = await openLeaveDetails(page, fixture.row);
+        await expect(modal).toContainText(fixture.employee);
+        await expect(modal).toContainText(fixture.leaveType);
+        await expect(modal).toContainText('QA_VIEW_62_REASON');
+        await expect(modal).toContainText(/Requested/i);
 
-    await expect(allowanceRows(page).filter({ hasText: firstAllowanceName }).first()).toBeVisible({ timeout: WAIT });
+        await captureEvidence(page, testInfo, '01 - Chi tiết Leave Request hiển thị đầy đủ thông tin');
 
-    // Chụp minh chứng 01: Ngay lúc đang lọc đúng tên phụ cấp trên bảng
-    await captureEvidence(page, testInfo, `01 - Kết quả đang lọc theo từ khóa "${firstAllowanceName}"`);
+        await modalCloseButton(modal).click();
+        await expect(modal).toBeHidden({ timeout: WAIT });
 
-    await search.fill('');
-    await search.press('Enter');
-    await expect.poll(() => allowanceRows(page).count(), { timeout: WAIT }).toBeGreaterThan(1);
-    // Ảnh cuối (afterEach) chụp danh sách đầy đủ sau khi đã Clear search
+        const reopened = await openLeaveDetails(
+            page,
+            await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate })
+        );
+        await expect(reopened).toContainText('QA_VIEW_62_REASON');
+        await expect(reopened).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
 });
 
-test('PAY_ALLOW_View_30: Handle no-match allowance search safely', async ({ page }, testInfo) => {
-    const search = searchInput(page);
-    await search.fill('QA_NO_MATCH_999999');
-    await search.press('Enter');
+test('LEAVE_REQ_View_63: Display leave clash information', async ({ page }, testInfo) => {
+    test.skip(!LEAVE_CFG.clashEnabled, 'Cần bật Leave Clash detection cho cùng team và đặt HORILLA_LEAVE_CLASH_ENABLED=1.');
 
-    await expect(allowanceRows(page).filter({ hasText: 'QA_NO_MATCH_999999' })).toHaveCount(0, { timeout: WAIT });
+    const overlapDate = '2026-11-10';
+    const controlDate = pickWorkday(8);
 
-    // Chụp minh chứng 01: Ngay lúc từ khóa QA_NO_MATCH_999999 trả về bảng rỗng
-    await captureEvidence(page, testInfo, '01 - Không có bản ghi nào khớp với QA_NO_MATCH_999999');
+    const overlapA = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: overlapDate,
+        reason: 'QA_CLASH_63_A',
+        avoidOverlap: false,
+    });
+    const overlapB = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: overlapDate,
+        reason: 'QA_CLASH_63_B',
+        avoidOverlap: false,
+    });
+    const controlReq = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: controlDate,
+        reason: 'QA_CLASH_63_CONTROL',
+    });
 
-    // Giữ nguyên trạng thái tìm kiếm không khớp hoặc khôi phục sau khi đã có ảnh minh chứng 01
-    await search.fill('');
-    await search.press('Enter');
-    await expect.poll(() => allowanceRows(page).count(), { timeout: WAIT }).toBeGreaterThan(0);
+    try {
+        const rowA = await findLeaveRow(page, { employee: overlapA.employee, startDate: overlapDate });
+        const clashBadge = rowA.locator('[data-target*="clash"], .oh-badge--warning, [title*="clash" i], a:has-text("1"), a:has-text("2")').first();
+        await expect(clashBadge).toBeVisible({ timeout: WAIT });
+        await captureEvidence(page, testInfo, '01 - Leave Clash hiển thị trên đơn trùng ngày 2026-11-10');
+
+        const controlRow = await findLeaveRow(page, { employee: controlReq.employee, startDate: controlDate });
+        await expect(controlRow.locator('[title*="clash" i]')).toHaveCount(0);
+    } finally {
+        await safeCleanupLeave(page, overlapA);
+        await safeCleanupLeave(page, overlapB);
+        await safeCleanupLeave(page, controlReq);
+    }
+});
+
+test('LEAVE_REQ_Filter_64: Filter leave requests by status and employee', async ({ page }, testInfo) => {
+    const a1 = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeA, startDate: pickWorkday(10), reason: 'QA_F64_A1' });
+    const a2 = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeA, startDate: pickWorkday(12), reason: 'QA_F64_A2' });
+    const b1 = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeB, startDate: pickWorkday(14), reason: 'QA_F64_B1' });
+
+    try {
+        await approveLeaveRow(page, a2.row);
+        await clearFilters(page);
+
+        const filterBtn = page.getByRole('button', { name: /Filter/i }).first();
+        const applyBtn = page.getByRole('button', { name: /^Apply$/i }).first();
+
+        // Bước 1: Lọc Status = Requested
+        await filterBtn.click();
+        await expect(applyBtn).toBeVisible({ timeout: WAIT });
+        await selectDropdown(page, page, 'status', 'requested');
+        await waitForLeaveListUpdate(page, () => applyBtn.click());
+
+        await expect(leaveRows(page).filter({ hasText: LEAVE_CFG.employeeA }).filter({ hasText: /Requested/i }).first()).toBeVisible({ timeout: WAIT });
+        await expect(leaveRows(page).filter({ hasText: LEAVE_CFG.employeeB }).filter({ hasText: /Requested/i }).first()).toBeVisible({ timeout: WAIT });
+        await expect(leaveRows(page).filter({ hasText: /\bApproved\b/i })).toHaveCount(0);
+        await captureEvidence(page, testInfo, '01 - Lọc Status = Requested (gồm A1 và B1, loại A2)');
+
+        // Bước 2: Giữ Status = Requested và thêm lọc theo nhân viên A
+        await filterBtn.click();
+        await expect(applyBtn).toBeVisible({ timeout: WAIT });
+        await page.getByRole('textbox', { name: 'Name or Badge ID' }).fill(LEAVE_CFG.employeeA);
+        await waitForLeaveListUpdate(page, () => applyBtn.click());
+
+        await expect
+            .poll(async () => {
+                const texts = await leaveRows(page).allInnerTexts();
+                return texts.length > 0 && texts.every((t) => t.includes(LEAVE_CFG.employeeA) && /Requested/i.test(t));
+            }, { timeout: WAIT })
+            .toBe(true);
+        await captureEvidence(page, testInfo, '02 - Kết hợp Status = Requested và Employee = A (chỉ còn A1)');
+
+        // Bước 3: Xóa bộ lọc và xác nhận cả A1, A2, B1 quay lại đúng trạng thái
+        await filterBtn.click();
+        await page.getByRole('button', { name: /^Clear all$/i }).click();
+        await waitForLeaveListUpdate(page, () => applyBtn.click());
+
+        await expect(await findLeaveRow(page, { employee: a1.employee, startDate: a1.startDate })).toContainText(/Requested/i);
+        await expect(await findLeaveRow(page, { employee: a2.employee, startDate: a2.startDate })).toContainText(/Approved/i);
+        await expect(await findLeaveRow(page, { employee: b1.employee, startDate: b1.startDate })).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, a1);
+        await safeCleanupLeave(page, a2);
+        await safeCleanupLeave(page, b1);
+    }
+});
+
+test('LEAVE_REQ_Approve_65: Approve a pending request', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(16),
+        reason: 'QA_APPROVE_65',
+    });
+
+    try {
+        await expect(fixture.row).toContainText(/Requested/i);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ phép đang ở trạng thái Requested');
+
+        await approveLeaveRow(page, fixture.row);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+
+        const updatedRow = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(updatedRow).toContainText(/Approved/i);
+        await expect(updatedRow).toContainText(fixture.leaveType);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Reject_66: Reject a pending request', async ({ page }, testInfo) => {
+    const target = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(18),
+        reason: 'QA_REJECT_66_TARGET',
+    });
+    const control = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(19),
+        reason: 'QA_REJECT_66_CONTROL',
+    });
+
+    try {
+        await rejectLeaveRow(page, target.row, 'Insufficient coverage');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+
+        const rejectedRow = await findLeaveRow(page, { employee: target.employee, startDate: target.startDate });
+        await expect(rejectedRow).toContainText(/Rejected/i);
+        await captureEvidence(page, testInfo, '01 - Đơn nghỉ phép chuyển sang Rejected');
+
+        const detailModal = await openLeaveDetails(page, rejectedRow);
+        await expect(detailModal).toContainText(/Rejected/i);
+        if (await detailModal.getByText(/Insufficient coverage/i).isVisible({ timeout: 2000 }).catch(() => false)) {
+            await expect(detailModal).toContainText('Insufficient coverage');
+        }
+        await modalCloseButton(detailModal).click();
+
+        const controlRow = await findLeaveRow(page, { employee: control.employee, startDate: control.startDate });
+        await expect(controlRow).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, target);
+        await safeCleanupLeave(page, control);
+    }
+});
+
+test('LEAVE_REQ_Access_67: Restrict approval to authorized managers', async ({ page, browser }, testInfo) => {
+    test.skip(
+        !restrictedEmployee.username || !restrictedEmployee.password,
+        'Cần cấu hình tài khoản nhân viên thường (HORILLA_RESTRICTED_USERNAME / PASSWORD).'
+    );
+
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeB,
+        startDate: pickWorkday(21),
+        reason: 'QA_ACCESS_67',
+    });
+
+    const approveHref = await fixture.row
+        .locator('[href*="request-approve"], [hx-get*="request-approve"], [hx-post*="request-approve"]')
+        .first()
+        .getAttribute('href')
+        .catch(() => null);
+
+    const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
+    try {
+        const empPage = await context.newPage();
+        await signIn(empPage, restrictedEmployee);
+        await empPage.goto(LEAVE_REQUESTS_URL, { waitUntil: 'domcontentloaded' });
+
+        const approveControls = empPage.locator('[href*="request-approve"]:visible, a:has(img[alt="Approve"]):visible');
+        await expect(approveControls).toHaveCount(0);
+
+        if (approveHref && approveHref !== '#') {
+            const directUrl = new URL(approveHref, LEAVE_REQUESTS_URL).href;
+            const resp = await empPage.request.get(directUrl, { maxRedirects: 0 });
+            expect([302, 401, 403]).toContain(resp.status());
+        }
+        await captureEvidence(empPage, testInfo, '01 - Nhân viên thường không có nút Approve và bị chặn URL trực tiếp');
+    } finally {
+        await closeRecordedContext(context, testInfo, 'restricted-employee');
+        await openLeaveRequests(page);
+        const unchangedRow = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(unchangedRow).toContainText(/Requested/i);
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Approve_68: Reject approving request twice', async ({ page }, testInfo) => {
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.employeeA,
+        startDate: pickWorkday(23),
+        reason: 'QA_DOUBLE_APPROVE_68',
+    });
+
+    try {
+        await approveLeaveRow(page, fixture.row);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+
+        const approvedRow = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(approvedRow).toContainText(/Approved/i);
+
+        const activeApproveBtn = approvedRow.locator(
+            'a[href*="request-approve"]:not(.oh-btn--disabled):visible, button[title="Approve"]:enabled:visible'
+        );
+        if ((await activeApproveBtn.count()) > 0) {
+            await activeApproveBtn.first().click();
+            await confirmPromptIfPresent(page, { confirm: true });
+        }
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const afterRow = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(afterRow).toContainText(/Approved/i);
+        await captureEvidence(page, testInfo, '01 - Đơn đã Approved không bị duyệt lặp lần hai');
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Approve_69: Bulk approve only selected requests', async ({ page }, testInfo) => {
+    const req1 = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeA, startDate: pickWorkday(25), reason: 'QA_BULK_69_1' });
+    const req2 = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeA, startDate: pickWorkday(27), reason: 'QA_BULK_69_2' });
+    const control = await createLeaveFixture(page, { employee: LEAVE_CFG.employeeB, startDate: pickWorkday(29), reason: 'QA_BULK_69_CTRL' });
+
+    try {
+        await clearFilters(page);
+        await searchLeaveRequests(page, LEAVE_CFG.employeeA);
+
+        const row1 = leaveRows(page).filter({ hasText: req1.employee }).filter({ hasText: req1.startDate }).first();
+        const row2 = leaveRows(page).filter({ hasText: req2.employee }).filter({ hasText: req2.startDate }).first();
+        await expect(row1).toBeVisible({ timeout: WAIT });
+        await expect(row2).toBeVisible({ timeout: WAIT });
+
+        await row1.getByRole('checkbox', { name: 'Select Row' }).check();
+        await row2.getByRole('checkbox', { name: 'Select Row' }).check();
+
+        await page.getByRole('button', { name: /Actions/i }).first().click();
+        const bulkApprove = page
+            .locator('#bulkApprove:visible, a:visible, button:visible')
+            .filter({ hasText: /^\s*(Bulk\s*)?Approve(\s*Requests?)?\s*$/i })
+            .first();
+        await expect(bulkApprove).toBeVisible({ timeout: WAIT });
+        await captureEvidence(page, testInfo, '01 - Đã chọn đúng 2 đơn cần Bulk Approve');
+
+        await waitForLeaveListUpdate(page, async () => {
+            await bulkApprove.click();
+            await confirmPromptIfPresent(page, { confirm: true });
+        });
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(await findLeaveRow(page, { employee: req1.employee, startDate: req1.startDate })).toContainText(/Approved/i);
+        await expect(await findLeaveRow(page, { employee: req2.employee, startDate: req2.startDate })).toContainText(/Approved/i);
+        await expect(await findLeaveRow(page, { employee: control.employee, startDate: control.startDate })).toContainText(/Requested/i);
+    } finally {
+        await safeCleanupLeave(page, req1);
+        await safeCleanupLeave(page, req2);
+        await safeCleanupLeave(page, control);
+    }
+});
+
+test('LEAVE_REQ_Approve_70: Reject approval with insufficient balance at decision time', async ({ page }, testInfo) => {
+    test.skip(
+        !LEAVE_CFG.oneDayEmployee || !LEAVE_CFG.oneDayType,
+        'Cần cấu hình nhân viên có số phép khả dụng = 1 ngày (HORILLA_LEAVE_ONE_DAY_EMPLOYEE / HORILLA_LEAVE_ONE_DAY_TYPE).'
+    );
+
+    const startDate = pickWorkday(31);
+    const endDate = pickWorkday(32);
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.oneDayEmployee,
+        leaveType: LEAVE_CFG.oneDayType,
+        startDate,
+        endDate,
+        reason: 'QA_INSUFFICIENT_APPROVE_70',
+    });
+
+    try {
+        await approveLeaveRow(page, fixture.row, { expectApproved: false });
+        const errorAlert = page.locator('.oh-alert--danger:visible, .oh-alert--warning:visible, .errorlist:visible').first();
+        await expect(errorAlert).toBeVisible({ timeout: WAIT });
+        await captureEvidence(page, testInfo, '01 - Chặn duyệt khi số phép không đủ');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const rowAfter = await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate });
+        await expect(rowAfter).not.toContainText(/Approved/i);
+    } finally {
+        await safeCleanupLeave(page, fixture);
+    }
+});
+
+test('LEAVE_REQ_Access_72: Prevent decision on another manager team request', async ({ page, browser }, testInfo) => {
+    test.skip(
+        !restrictedManager.username || !restrictedManager.password || !LEAVE_CFG.otherTeamEmployee,
+        'Cần cấu hình tài khoản Manager giới hạn team (HORILLA_RESTRICTED_MANAGER_USERNAME / PASSWORD) và HORILLA_LEAVE_OTHER_TEAM_EMPLOYEE.'
+    );
+
+    const fixture = await createLeaveFixture(page, {
+        employee: LEAVE_CFG.otherTeamEmployee,
+        startDate: pickWorkday(34),
+        reason: 'QA_OTHER_TEAM_72',
+    });
+
+    const context = await createRecordedContext(browser, testInfo, { storageState: { cookies: [], origins: [] } });
+    try {
+        const mgrPage = await context.newPage();
+        await signIn(mgrPage, restrictedManager);
+        await openLeaveRequests(mgrPage);
+
+        const leakedRows = leaveRows(mgrPage).filter({ hasText: LEAVE_CFG.otherTeamEmployee });
+        if ((await leakedRows.count()) > 0) {
+            await expect(leakedRows.first().locator('a:has(img[alt="Approve"]):visible, button[title="Approve"]:visible')).toHaveCount(0);
+        }
+        await captureEvidence(mgrPage, testInfo, '01 - Manager team khác không thể duyệt đơn ngoài phạm vi');
+    } finally {
+        await closeRecordedContext(context, testInfo, 'restricted-manager');
+        await openLeaveRequests(page);
+        await expect(await findLeaveRow(page, { employee: fixture.employee, startDate: fixture.startDate })).toContainText(/Requested/i);
+        await safeCleanupLeave(page, fixture);
+    }
 });
