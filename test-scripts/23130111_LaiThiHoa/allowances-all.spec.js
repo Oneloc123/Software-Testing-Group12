@@ -1,10 +1,15 @@
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 
+const ALLOWANCE_DATA = JSON.parse(
+    fs.readFileSync(new URL('../../test-data/23130111_LaiThiHoa/allowance-data.json', import.meta.url), 'utf8')
+);
+
 const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL).href;
-const CONFIG_URL = new URL('/payroll/payroll-settings-view/', BASE_URL).href;
-const ALLOWANCES_URL = new URL('/payroll/view-allowance/', BASE_URL).href;
+const LOGIN_URL = new URL(ALLOWANCE_DATA.routes.login, BASE_URL).href;
+const CONFIG_URL = new URL(ALLOWANCE_DATA.routes.config, BASE_URL).href;
+const ALLOWANCES_URL = new URL(ALLOWANCE_DATA.routes.allowances, BASE_URL).href;
 const WAIT = 15000;
 
 const admin = {
@@ -134,13 +139,13 @@ async function fillStep1(page, { title, code, sequence = '10' }) {
     }
 }
 
-async function fillStep2Amount(page, amount = '500') {
+async function fillStep2Amount(page, amount = ALLOWANCE_DATA.amounts.default) {
     const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
     await expect(amountInput).toBeVisible({ timeout: WAIT });
     await amountInput.fill(String(amount));
 }
 
-async function selectConditionOnStep3(page, rowIndex = 3, operatorText = 'Greater Than (>)') {
+async function selectConditionOnStep3(page, rowIndex = 3, operatorText = ALLOWANCE_DATA.options.capCondition) {
     const checkbox = page.locator(`tr:nth-child(${rowIndex}) > td > input`).first();
     if (await checkbox.isVisible({ timeout: 4000 }).catch(() => false)) {
         await checkbox.check();
@@ -171,7 +176,7 @@ async function createAllowanceFixture(page, prefix = 'QA Edit', codePrefix = 'QA
     await page.getByRole('textbox', { name: 'Code' }).fill(`${codePrefix}_${id}`);
     await page.getByRole('button', { name: 'Next' }).click();
 
-    await page.getByRole('spinbutton', { name: 'Amount' }).fill('500');
+    await page.getByRole('spinbutton', { name: 'Amount' }).fill(ALLOWANCE_DATA.amounts.default);
     await page.getByRole('button', { name: 'Next' }).click();
     const save = page.getByRole('button', { name: 'Save', exact: true });
     await save.click();
@@ -355,10 +360,10 @@ test.describe('Allowances - View & Search', () => {
         const input = searchBox(page);
         await expect(input).toBeVisible({ timeout: WAIT });
 
-        await input.fill('QA_NO_MATCH_999999');
+        await input.fill(ALLOWANCE_DATA.search.noMatchKeyword);
         await input.press('Enter');
 
-        await expect(allowanceRows(page).filter({ hasText: 'QA_NO_MATCH_999999' })).toHaveCount(0, { timeout: WAIT });
+        await expect(allowanceRows(page).filter({ hasText: ALLOWANCE_DATA.search.noMatchKeyword })).toHaveCount(0, { timeout: WAIT });
 
         await clearAllowanceSearch(page, input);
         await expect.poll(() => allowanceRows(page).count(), { timeout: WAIT }).toBeGreaterThan(0);
@@ -428,7 +433,7 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QAT_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '500');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.default);
         await page.getByRole('button', { name: 'Next' }).click();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -439,14 +444,14 @@ test.describe('Allowances - Create', () => {
         const id = randomUUID().slice(0, 6);
         const title = `QA One-Time Bonus ${id}`;
 
-        await fillStep1(page, { title, code: `QAOT_${id}`, sequence: '15' });
+        await fillStep1(page, { title, code: `QAOT_${id}`, sequence: ALLOWANCE_DATA.schedule.createSequence });
         const oneTimeDate = page.getByRole('textbox', { name: 'One Time Date' });
         if (await oneTimeDate.isVisible().catch(() => false)) {
-            await oneTimeDate.fill('2026-11-16');
+            await oneTimeDate.fill(ALLOWANCE_DATA.schedule.createOneTimeDate);
         }
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '250');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.oneTime);
         await page.getByRole('button', { name: 'Next' }).click();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -460,7 +465,7 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QAAA_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '300');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.allActive);
         await page.getByRole('button', { name: 'Next' }).click();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -474,10 +479,10 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QAEX_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '350');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.excludeEmp);
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await selectConditionOnStep3(page, 2, 'Greater Than (>)');
+        await selectConditionOnStep3(page, 2, ALLOWANCE_DATA.options.capCondition);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
     });
@@ -489,7 +494,7 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QASP_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '450');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.specificEmp);
         await page.getByRole('button', { name: 'Next' }).click();
 
         const firstRowCheck = page.locator('tr:nth-child(1) > td > input[type="checkbox"]').first();
@@ -511,7 +516,7 @@ test.describe('Allowances - Create', () => {
         }
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '400');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.taxable);
         await page.getByRole('button', { name: 'Next' }).click();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -527,10 +532,10 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QACD_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '5');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.conditionCreate);
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await selectConditionOnStep3(page, 3, 'Greater Than (>)');
+        await selectConditionOnStep3(page, 3, ALLOWANCE_DATA.options.capCondition);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
     });
@@ -550,17 +555,17 @@ test.describe('Allowances - Create', () => {
 
         const basedOnSelect = allowanceDialog(page).locator('select[name*="based_on" i]').first();
         if (await basedOnSelect.count()) {
-            await basedOnSelect.selectOption({ label: 'Basic Pay' }, { force: true }).catch(async () => {
+            await basedOnSelect.selectOption({ label: ALLOWANCE_DATA.options.basedOn }, { force: true }).catch(async () => {
                 await basedOnSelect.selectOption({ index: 1 }, { force: true });
             });
         } else {
             await allowanceDialog(page).getByRole('textbox', { name: '---------' }).click();
-            await page.locator('.select2-results__option').filter({ hasText: 'Basic Pay' }).first().click();
+            await page.locator('.select2-results__option').filter({ hasText: ALLOWANCE_DATA.options.basedOn }).first().click();
         }
 
         const rateSpin = allowanceDialog(page).getByRole('spinbutton').first();
         if (await rateSpin.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await rateSpin.fill('10');
+            await rateSpin.fill(ALLOWANCE_DATA.amounts.basicPayRate);
         }
 
         await allowanceDialog(page).getByRole('button', { name: 'Save', exact: true }).click();
@@ -574,13 +579,13 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QAML_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '1000');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.maxLimitBase);
         const maxCheckbox = allowanceDialog(page).getByRole('checkbox', { name: 'Has Max Limit For Allowance' });
         if (await maxCheckbox.isVisible({ timeout: 3000 }).catch(() => false)) {
             await maxCheckbox.check({ force: true });
             const maxSpin = allowanceDialog(page).getByRole('spinbutton').nth(1);
             if (await maxSpin.isVisible({ timeout: 3000 }).catch(() => false)) {
-                await maxSpin.fill('1000000');
+                await maxSpin.fill(ALLOWANCE_DATA.amounts.maxLimitCap);
             }
         }
 
@@ -611,12 +616,12 @@ test.describe('Allowances - Create', () => {
 
         const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
         await expect(amountInput).toBeVisible({ timeout: WAIT });
-        await amountInput.fill('-100');
+        await amountInput.fill(ALLOWANCE_DATA.amounts.negativeCreate);
 
         const isInvalidOrNegative = await amountInput.evaluate((el) => !el.checkValidity() || Number(el.value) < 0);
         expect(isInvalidOrNegative).toBe(true);
 
-        await amountInput.fill('500');
+        await amountInput.fill(ALLOWANCE_DATA.amounts.default);
         await page.getByRole('button', { name: 'Next' }).click();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
@@ -630,10 +635,10 @@ test.describe('Allowances - Create', () => {
         const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
         await expect(amountInput).toBeVisible({ timeout: WAIT });
         await amountInput.click();
-        await amountInput.pressSequentially('abc');
+        await amountInput.pressSequentially(ALLOWANCE_DATA.amounts.nonNumeric);
 
         const currentValue = await amountInput.inputValue();
-        expect(currentValue, 'Ô spinbutton Amount không được phép nhận ký tự chữ abc').not.toBe('abc');
+        expect(currentValue, `Ô spinbutton Amount không được phép nhận ký tự chữ ${ALLOWANCE_DATA.amounts.nonNumeric}`).not.toBe(ALLOWANCE_DATA.amounts.nonNumeric);
     });
 
     test('PAY_ALLOW_Create_19: Validate zero fixed amount boundary', async ({ page }) => {
@@ -643,13 +648,13 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QAZB_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '0');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.zero);
         await page.getByRole('button', { name: 'Next' }).click();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         const row = allowanceRows(page).filter({ hasText: title });
         await expect(row).toHaveCount(1, { timeout: WAIT });
-        await expect(row).toContainText('0.0');
+        await expect(row).toContainText(ALLOWANCE_DATA.amounts.zeroDisplay);
     });
 
     test('PAY_ALLOW_Create_20: Reject missing recipient configuration', async ({ page }) => {
@@ -659,7 +664,7 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QARP_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '200');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.recipientPolicy);
         await page.getByRole('button', { name: 'Next' }).click();
 
         const saveBtn = page.getByRole('button', { name: 'Save', exact: true });
@@ -677,10 +682,10 @@ test.describe('Allowances - Create', () => {
 
         const amountInput = page.getByRole('spinbutton', { name: 'Amount' });
         await expect(amountInput).toBeVisible({ timeout: WAIT });
-        await amountInput.fill('101');
-        expect(await amountInput.inputValue()).toBe('101');
+        await amountInput.fill(ALLOWANCE_DATA.amounts.invalidRatePercent);
+        expect(await amountInput.inputValue()).toBe(ALLOWANCE_DATA.amounts.invalidRatePercent);
 
-        await amountInput.fill('20');
+        await amountInput.fill(ALLOWANCE_DATA.amounts.validRatePercent);
         await page.getByRole('button', { name: 'Next' }).click();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
@@ -693,10 +698,10 @@ test.describe('Allowances - Create', () => {
         await fillStep1(page, { title, code: `QACC_${id}` });
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await fillStep2Amount(page, '100');
+        await fillStep2Amount(page, ALLOWANCE_DATA.amounts.capCalc);
         await page.getByRole('button', { name: 'Next' }).click();
 
-        await selectConditionOnStep3(page, 3, 'Greater Than (>)');
+        await selectConditionOnStep3(page, 3, ALLOWANCE_DATA.options.capCondition);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(allowanceRows(page).filter({ hasText: title })).toHaveCount(1, { timeout: WAIT });
     });
@@ -778,23 +783,23 @@ test.describe('Allowances - Edit', () => {
         await page.getByRole('button', { name: 'Next' }).click();
         const amountSpin = page.getByRole('spinbutton', { name: 'Amount' });
         await expect(amountSpin).toBeVisible({ timeout: WAIT });
-        await amountSpin.fill('650');
+        await amountSpin.fill(ALLOWANCE_DATA.amounts.updated);
         await page.getByRole('button', { name: 'Next' }).click();
         await page.getByRole('button', { name: 'Save' }).click();
 
         const updatedRow = allowanceRows(page).filter({ hasText: item.title });
-        await expect(updatedRow).toContainText('650.0', { timeout: WAIT });
+        await expect(updatedRow).toContainText(ALLOWANCE_DATA.amounts.updatedDisplay, { timeout: WAIT });
     });
 
     test('PAY_ALLOW_Edit_27: Change one-time date', async ({ page }) => {
         const item = await createAllowanceFixture(page, 'QA Schedule');
         await openEditForRow(page, item.row);
 
-        await page.getByRole('spinbutton', { name: 'Sequence*' }).fill('25');
+        await page.getByRole('spinbutton', { name: 'Sequence*' }).fill(ALLOWANCE_DATA.schedule.editSequence);
         await page.getByRole('button', { name: 'Next' }).click();
         const dateInput = page.locator('input[type="date"]:visible, input[name*="date" i]:visible').first();
         if (await dateInput.isVisible().catch(() => false)) {
-            await dateInput.fill('2026-12-01');
+            await dateInput.fill(ALLOWANCE_DATA.schedule.editOneTimeDate);
         }
         await page.getByRole('button', { name: 'Next' }).click();
         await page.getByRole('button', { name: 'Save' }).click();
@@ -818,18 +823,18 @@ test.describe('Allowances - Edit', () => {
         // Khi Fixed tắt, chọn "Basic Pay" trong Based On (Select2 hoặc select ẩn)
         const basedOnSelect = allowanceDialog(page).locator('select[name*="based_on" i]').first();
         if (await basedOnSelect.count()) {
-            await basedOnSelect.selectOption({ label: 'Basic Pay' }, { force: true }).catch(async () => {
+            await basedOnSelect.selectOption({ label: ALLOWANCE_DATA.options.basedOn }, { force: true }).catch(async () => {
                 await basedOnSelect.selectOption({ index: 1 }, { force: true });
             });
         } else {
             await allowanceDialog(page).getByRole('textbox', { name: '---------' }).click();
-            await page.locator('.select2-results__option').filter({ hasText: 'Basic Pay' }).first().click();
+            await page.locator('.select2-results__option').filter({ hasText: ALLOWANCE_DATA.options.basedOn }).first().click();
         }
 
         // Điền Rate/spinbutton nếu hiển thị sau khi chọn Based On
         const rateOrSpin = allowanceDialog(page).getByRole('spinbutton').first();
         if (await rateOrSpin.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await rateOrSpin.fill('15');
+            await rateOrSpin.fill(ALLOWANCE_DATA.amounts.switchModeRate);
         }
 
         await allowanceDialog(page).getByRole('button', { name: 'Save' }).click();
@@ -856,7 +861,7 @@ test.describe('Allowances - Edit', () => {
         await openEditForRow(page, item.row);
 
         await page.getByRole('button', { name: 'Next' }).click();
-        await page.getByRole('spinbutton', { name: 'Amount' }).fill('3');
+        await page.getByRole('spinbutton', { name: 'Amount' }).fill(ALLOWANCE_DATA.amounts.conditionEdit);
         await page.getByRole('button', { name: 'Next' }).click();
 
         const condCheck = page.locator('tr:nth-child(3) > td > input').first();
@@ -912,23 +917,23 @@ test.describe('Allowances - Edit', () => {
         await page.getByRole('button', { name: 'Next' }).click();
         const amountSpin = page.getByRole('spinbutton', { name: 'Amount' });
         await expect(amountSpin).toBeVisible({ timeout: WAIT });
-        await amountSpin.fill('-1');
+        await amountSpin.fill(ALLOWANCE_DATA.amounts.negativeEdit);
 
         const isInvalidOrNegative = await amountSpin.evaluate((el) => !el.checkValidity() || Number(el.value) < 0);
         expect(isInvalidOrNegative).toBe(true);
 
         await allowanceDialog(page).getByRole('button', { name: 'Close' }).click();
-        await expect(allowanceRows(page).filter({ hasText: item.title })).toContainText('500.0');
+        await expect(allowanceRows(page).filter({ hasText: item.title })).toContainText(ALLOWANCE_DATA.amounts.defaultDisplay);
     });
 
     test('PAY_ALLOW_Edit_34: Cancel allowance edit without saving', async ({ page }) => {
         const item = await createAllowanceFixture(page, 'QA CancelEdit');
         await openEditForRow(page, item.row);
 
-        await page.getByRole('textbox', { name: 'Title*' }).fill('QA-UNSAVED');
+        await page.getByRole('textbox', { name: 'Title*' }).fill(ALLOWANCE_DATA.search.unsavedTitle);
         await allowanceDialog(page).getByRole('button', { name: 'Close' }).click();
 
-        await expect(allowanceRows(page).filter({ hasText: 'QA-UNSAVED' })).toHaveCount(0);
+        await expect(allowanceRows(page).filter({ hasText: ALLOWANCE_DATA.search.unsavedTitle })).toHaveCount(0);
         await expect(allowanceRows(page).filter({ hasText: item.title })).toHaveCount(1);
     });
 });

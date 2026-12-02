@@ -3,24 +3,20 @@ import fs from 'node:fs';
 import { test, expect, errors } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
 
+const EMPLOYEE_DATA = JSON.parse(
+    fs.readFileSync(new URL('../../test-data/23130111_LaiThiHoa/employee-data.json', import.meta.url), 'utf8')
+);
+
 const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL);
-const LIST_URL = new URL('/employee/employee-view/', BASE_URL);
-const LIST_PATH = '/employee/employees-list/';
+const LOGIN_URL = new URL(EMPLOYEE_DATA.routes.login, BASE_URL);
+const LIST_URL = new URL(EMPLOYEE_DATA.routes.list, BASE_URL);
+const LIST_PATH = EMPLOYEE_DATA.routes.listPartial;
 const WAIT = 15000;
 const admin = {
     username: process.env.HORILLA_USERNAME || 'admin',
     password: process.env.HORILLA_PASSWORD || 'admin',
 };
-const IDS = {
-    emily: 'NTI0001',
-    daniel: 'NTI0002',
-    priya: 'NTI0003',
-    marcus: 'NTI0004',
-    wei: 'NTI0006',
-    ahmed: 'NTI0008',
-    hannah: 'NTI0009',
-};
+const IDS = EMPLOYEE_DATA.ids;
 const EMP_QA = {
     tag: process.env.HORILLA_121_TAG || '',
     tagBadges: (process.env.HORILLA_121_TAG_BADGES || IDS.daniel).split(',').map(id => id.trim()),
@@ -300,9 +296,9 @@ async function runFilters(page, fields, scope = []) {
 
 test.describe('Employees - List', () => {
     registerAdminHooks();
-    const EMILY = { name: 'Emily Carter', badge: 'NTI0001' };
-    const PRIYA = { name: 'Priya Raman', badge: 'NTI0003' };
-    const MARCUS = { name: 'Marcus Johnson', badge: 'NTI0004' };
+    const EMILY = EMPLOYEE_DATA.baselineEmployees.emily;
+    const PRIYA = EMPLOYEE_DATA.baselineEmployees.priya;
+    const MARCUS = EMPLOYEE_DATA.baselineEmployees.marcus;
     const rows = (page) => page.locator('#view-container tbody tr:visible');
     const searchBox = (page) => page.getByRole('textbox', { name: 'Search Input' });
     const employeeRow = (page, emp) => rows(page).filter({
@@ -376,7 +372,7 @@ test.describe('Employees - List', () => {
         }, { timeout: 15000 }).toBe(true);
     }
     test('EMP_MGT_List_01 - Display employee list', async ({ page }) => {
-        const columns = ['Employee', 'Email', 'Department', 'Phone', 'Shift', 'Employee Type', 'Reporting Manager', 'Company', 'Actions'];
+        const columns = EMPLOYEE_DATA.columns;
         async function checkList() {
             await ensureListView(page);
             await showAllColumns(page, columns);
@@ -441,7 +437,7 @@ test.describe('Employees - List', () => {
         await expect(rows(page)).toHaveCount(0);
 
         await filterButton.click();
-        await searchInput.fill('NTI0');
+        await searchInput.fill(EMPLOYEE_DATA.filters.partialBadge);
         await Promise.all([
             page.waitForResponse(res => res.url().includes(LIST_PATH)),
             applyButton.click(),
@@ -932,8 +928,8 @@ test.describe('Employees - Create', () => {
         await openCreateForm(page);
     });
     test('EMP_MGT_Create_19: Create employee successfully', async ({ page }) => {
-        await page.getByRole('textbox', { name: 'First Name *' }).fill('Hoa');
-        await page.getByRole('textbox', { name: 'Last Name' }).fill('Lai');
+        await page.getByRole('textbox', { name: 'First Name *' }).fill(EMPLOYEE_DATA.create.firstName);
+        await page.getByRole('textbox', { name: 'Last Name' }).fill(EMPLOYEE_DATA.create.lastName);
         const timestamp = Date.now();
         const uniqueBadgeId = `PEP${timestamp}`;
         const uniqueEmail = `laithihoa.tc19.${timestamp}@gmail.com`;
@@ -953,55 +949,55 @@ test.describe('Employees - Create', () => {
         expect(validationMessage).toBe('Please fill out this field.');
     });
     test('EMP_MGT_Create_21: Reject invalid email format', async ({ page }) => {
-        await page.getByRole('textbox', { name: 'First Name *' }).fill('Hoa');
-        await page.getByRole('textbox', { name: 'Last Name' }).fill('Lai');
+        await page.getByRole('textbox', { name: 'First Name *' }).fill(EMPLOYEE_DATA.create.firstName);
+        await page.getByRole('textbox', { name: 'Last Name' }).fill(EMPLOYEE_DATA.create.lastName);
         const emailInput = page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i });
-        await emailInput.fill('laithihoagmail.com');
-        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill('03847299259');
+        await emailInput.fill(EMPLOYEE_DATA.create.invalidEmail);
+        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.invalidEmailPhone);
         const genderBox = page.getByText('Gender', { exact: true }).locator('xpath=..').locator('.select2-selection');
         await genderBox.click();
-        await page.locator('.select2-results__option', { hasText: /^Male$/ }).click();
+        await page.locator('.select2-results__option', { hasText: new RegExp(`^${EMPLOYEE_DATA.create.gender}$`) }).click();
         await page.getByRole('button', { name: 'Save & Continue' }).click();
         const validationMessage = await emailInput.evaluate((el) => el.validationMessage);
-        expect(validationMessage).toBe("Please include an '@' in the email address. 'laithihoagmail.com' is missing an '@'.");
+        expect(validationMessage).toBe(`Please include an '@' in the email address. '${EMPLOYEE_DATA.create.invalidEmail}' is missing an '@'.`);
     });
     test('EMP_MGT_Create_22: Prevent duplicate badge ID', async ({ page }) => {
         await page.getByRole('textbox', { name: 'Badge ID Show' }).click();
-        await page.getByRole('textbox', { name: 'Badge ID Show' }).fill('NTI0001');
+        await page.getByRole('textbox', { name: 'Badge ID Show' }).fill(EMPLOYEE_DATA.create.duplicateBadge);
         await page.getByRole('textbox', { name: 'First Name *' }).click();
-        await page.getByRole('textbox', { name: 'First Name *' }).fill('Hoa');
+        await page.getByRole('textbox', { name: 'First Name *' }).fill(EMPLOYEE_DATA.create.firstName);
         await page.getByRole('textbox', { name: 'Last Name' }).click();
-        await page.getByRole('textbox', { name: 'Last Name' }).fill('Lai');
+        await page.getByRole('textbox', { name: 'Last Name' }).fill(EMPLOYEE_DATA.create.lastName);
         await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).click();
-        await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).fill('laithihoa@gmail.com');
+        await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.duplicateBadgeEmail);
         await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).click();
-        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill('0827642884');
+        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.duplicateBadgePhone);
         const genderBox = page.getByText('Gender', { exact: true }).locator('xpath=..').locator('.select2-selection');
         await genderBox.click();
-        await page.locator('.select2-results__option', { hasText: /^Male$/ }).click();
+        await page.locator('.select2-results__option', { hasText: new RegExp(`^${EMPLOYEE_DATA.create.gender}$`) }).click();
         await page.getByRole('button', { name: 'Save & Continue' }).click();
         await expect(page.getByText('Badge ID must be unique.')).toBeVisible();
     });
     test('EMP_MGT_Create_23: Reject duplicate work email', async ({ page }) => {
         await page.getByRole('textbox', { name: 'Badge ID Show' }).fill(`PEP${Date.now()}`);
         await page.getByRole('textbox', { name: 'First Name *' }).click();
-        await page.getByRole('textbox', { name: 'First Name *' }).fill('Hoa');
+        await page.getByRole('textbox', { name: 'First Name *' }).fill(EMPLOYEE_DATA.create.firstName);
         await page.getByRole('textbox', { name: 'Last Name' }).click();
-        await page.getByRole('textbox', { name: 'Last Name' }).fill('Lai');
+        await page.getByRole('textbox', { name: 'Last Name' }).fill(EMPLOYEE_DATA.create.lastName);
         await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).click();
-        await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).fill('emily.carter@northwind-tech.com');
+        await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.duplicateEmail);
         await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).click();
-        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill('02937362734');
+        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.duplicateEmailPhone);
         await page.getByRole('button', { name: 'Save & Continue' }).click();
         await expect(page.getByText(/An Employee with this Email already exists/i)).toBeVisible();
     });
     test('EMP_MGT_Create_24: Reject future date of birth', async ({ page }) => {
         await page.getByRole('textbox', { name: 'Badge ID Show' }).fill(`PEP${Date.now()}`);
-        await page.getByRole('textbox', { name: 'First Name *' }).fill('Hoa');
-        await page.getByRole('textbox', { name: 'Last Name' }).fill('Lai');
+        await page.getByRole('textbox', { name: 'First Name *' }).fill(EMPLOYEE_DATA.create.firstName);
+        await page.getByRole('textbox', { name: 'Last Name' }).fill(EMPLOYEE_DATA.create.lastName);
         await page.getByRole('textbox', { name: /^Email(?:\s*\*)?$/i }).fill(`hoa.${Date.now()}@gmail.com`);
-        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill('0982737883');
-        await page.locator('input[name="dob"]').fill('2027-12-31');
+        await page.getByRole('textbox', { name: /^Phone(?:\s*\*)?$/i }).fill(EMPLOYEE_DATA.create.futureDobPhone);
+        await page.locator('input[name="dob"]').fill(EMPLOYEE_DATA.create.futureDob);
         await page.getByRole('button', { name: 'Save & Continue' }).click();
         await expect(page.getByText('Date of Birth cannot be in the future')).toBeVisible({ timeout: 5000 });
         await expect(page.getByText('New Employee Added', { exact: false })).toBeHidden();
@@ -1172,7 +1168,7 @@ test.describe('Employees - Edit', () => {
     test('EMP_MGT_Update_28: Edit employee first name', async ({ page }) => {
         const employee = await createEmployee(page);
         const form = await openEmployeeEdit(page, employee.fullName);
-        const newFirstName = 'QAUpdated';
+        const newFirstName = EMPLOYEE_DATA.edit.updatedFirstName;
         await form.getByRole('textbox', { name: 'First Name *' }).fill(newFirstName);
         await savePersonalInfo(page, form);
         await test.step('Mở lại hồ sơ và kiểm tra First Name đã lưu', async () => {
@@ -1185,12 +1181,12 @@ test.describe('Employees - Edit', () => {
         const employee = await createEmployee(page);
         const form = await openEmployeeEdit(page, employee.fullName, 'Work');
         await form.getByRole('combobox', { name: '---Choose Department---' }).click();
-        await page.locator('.select2-results__option').filter({ hasText: /^Sales$/ }).click();
+        await page.locator('.select2-results__option').filter({ hasText: new RegExp(`^${EMPLOYEE_DATA.edit.department}$`) }).click();
         await saveWorkInfo(page, form);
         await test.step('Mở lại Work Information và kiểm tra Department đã lưu', async () => {
             const savedForm = await openEmployeeEdit(page, employee.fullName, 'Work');
             await expect(savedForm.locator('select[name="department_id"] option:checked'))
-                .toHaveText('Sales');
+                .toHaveText(EMPLOYEE_DATA.edit.department);
         });
     });
     test('EMP_MGT_Update_30: Edit employee email address', async ({ page }) => {
@@ -1210,13 +1206,13 @@ test.describe('Employees - Edit', () => {
         const form = await openEmployeeEdit(page, employee.fullName, 'Bank');
         const account = form.getByRole('textbox', { name: 'Account Number*' });
         const originalNumber = await account.inputValue();
-        const invalidDigits = '52978179479174972595';
-        const invalidNumber = `!$@%${invalidDigits}`;
-        await form.getByRole('textbox', { name: 'Bank Name*' }).fill('BIDV');
+        const invalidDigits = EMPLOYEE_DATA.edit.invalidBankDigits;
+        const invalidNumber = `${EMPLOYEE_DATA.edit.invalidBankPrefix}${invalidDigits}`;
+        await form.getByRole('textbox', { name: 'Bank Name*' }).fill(EMPLOYEE_DATA.edit.bankName);
         await account.fill(invalidNumber);
-        await form.getByRole('textbox', { name: 'Branch*' }).fill('Ho Chi Minh');
-        await form.getByRole('textbox', { name: 'Bank Code #1*' }).fill('2932');
-        await form.locator('#id_address').fill('Ho Chi Minh');
+        await form.getByRole('textbox', { name: 'Branch*' }).fill(EMPLOYEE_DATA.edit.bankBranch);
+        await form.getByRole('textbox', { name: 'Bank Code #1*' }).fill(EMPLOYEE_DATA.edit.bankCode);
+        await form.locator('#id_address').fill(EMPLOYEE_DATA.edit.bankAddress);
         await expect(account).toHaveValue(invalidNumber);
         // Chờ trình duyệt chặn dữ liệu sai hoặc máy chủ xử lý yêu cầu lưu.
         const response = page.waitForResponse(result => {

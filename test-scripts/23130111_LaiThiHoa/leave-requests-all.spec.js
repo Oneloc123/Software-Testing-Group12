@@ -1,9 +1,14 @@
+import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 
+const LEAVE_DATA = JSON.parse(
+    fs.readFileSync(new URL('../../test-data/23130111_LaiThiHoa/leave-request-data.json', import.meta.url), 'utf8')
+);
+
 const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
-const LOGIN_URL = new URL('/login/', BASE_URL).href;
-const LEAVE_REQUESTS_URL = new URL('/leave/request-view/', BASE_URL).href;
-const MY_LEAVE_REQUESTS_URL = new URL('/leave/user-request-view/', BASE_URL).href;
+const LOGIN_URL = new URL(LEAVE_DATA.routes.login, BASE_URL).href;
+const LEAVE_REQUESTS_URL = new URL(LEAVE_DATA.routes.leaveRequests, BASE_URL).href;
+const MY_LEAVE_REQUESTS_URL = new URL(LEAVE_DATA.routes.myLeaveRequests, BASE_URL).href;
 const WAIT = 15000;
 
 const admin = {
@@ -23,11 +28,11 @@ const restrictedManager = {
 };
 
 const LEAVE_CFG = {
-    employeeA: process.env.HORILLA_LEAVE_EMPLOYEE_A || 'Emily Carter',
-    employeeB: process.env.HORILLA_LEAVE_EMPLOYEE_B || 'Priya Raman',
-    leaveType: process.env.HORILLA_LEAVE_TYPE || 'Annual Leave',
+    employeeA: process.env.HORILLA_LEAVE_EMPLOYEE_A || LEAVE_DATA.defaults.employeeA,
+    employeeB: process.env.HORILLA_LEAVE_EMPLOYEE_B || LEAVE_DATA.defaults.employeeB,
+    leaveType: process.env.HORILLA_LEAVE_TYPE || LEAVE_DATA.defaults.leaveType,
     clashEnabled: process.env.HORILLA_LEAVE_CLASH_ENABLED === '1',
-    unassignedType: process.env.HORILLA_LEAVE_UNASSIGNED_TYPE || 'QA Restricted Type',
+    unassignedType: process.env.HORILLA_LEAVE_UNASSIGNED_TYPE || LEAVE_DATA.defaults.unassignedType,
     oneDayEmployee: process.env.HORILLA_LEAVE_ONE_DAY_EMPLOYEE || '',
     oneDayType: process.env.HORILLA_LEAVE_ONE_DAY_TYPE || '',
     otherTeamEmployee: process.env.HORILLA_LEAVE_OTHER_TEAM_EMPLOYEE || '',
@@ -92,8 +97,8 @@ function nextWorkday(isoDate) {
 function pickWorkday(offsetWorkdays = 1) {
     const base = new Date();
     base.setUTCHours(0, 0, 0, 0);
-    // Dịch trước 45 ngày để tránh trùng dữ liệu nghỉ phép sẵn có trên bản demo
-    base.setUTCDate(base.getUTCDate() + 45);
+    // Dịch trước theo cấu hình để tránh trùng dữ liệu nghỉ phép sẵn có trên bản demo
+    base.setUTCDate(base.getUTCDate() + LEAVE_DATA.defaults.workdayLeadDays);
     while (base.getUTCDay() === 0 || base.getUTCDay() === 6) {
         base.setUTCDate(base.getUTCDate() + 1);
     }
@@ -1675,9 +1680,9 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: LEAVE_CFG.leaveType,
                 startDate,
                 endDate: startDate,
-                startBreakdown: 'full_day',
-                endBreakdown: 'full_day',
-                reason: 'QA_CREATE_12_SINGLE_DAY',
+                startBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                endBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                reason: LEAVE_DATA.reasons.singleDay,
             });
             await captureEvidence(page, testInfo, '01 - Điền form tạo đơn nghỉ phép 1 ngày');
             await submitLeaveFormModal(page, modal, /\/leave\/request-creation/i);
@@ -1708,9 +1713,9 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: LEAVE_CFG.leaveType,
                 startDate,
                 endDate,
-                startBreakdown: 'full_day',
-                endBreakdown: 'full_day',
-                reason: 'QA_CREATE_13_MULTI_DAY',
+                startBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                endBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                reason: LEAVE_DATA.reasons.multiDay,
             });
             await captureEvidence(page, testInfo, `01 - Điền đơn từ ${startDate} đến ${endDate}`);
             await submitLeaveFormModal(page, modal, /\/leave\/request-creation/i);
@@ -1738,9 +1743,9 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: LEAVE_CFG.leaveType,
                 startDate,
                 endDate: startDate,
-                startBreakdown: 'first_half',
-                endBreakdown: 'first_half',
-                reason: 'QA_CREATE_14_HALF_DAY',
+                startBreakdown: LEAVE_DATA.breakdowns.firstHalf,
+                endBreakdown: LEAVE_DATA.breakdowns.firstHalf,
+                reason: LEAVE_DATA.reasons.halfDay,
             });
             await captureEvidence(page, testInfo, '01 - Chọn Half-Day breakdown trên form');
 
@@ -1779,9 +1784,9 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: LEAVE_CFG.leaveType,
                 startDate,
                 endDate: startDate,
-                startBreakdown: 'full_day',
-                endBreakdown: 'full_day',
-                reason: 'QA_CREATE_18_EMP_B',
+                startBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                endBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                reason: LEAVE_DATA.reasons.employeeB,
             });
             await captureEvidence(page, testInfo, `01 - Tạo đơn cho ${LEAVE_CFG.employeeB}`);
             await submitLeaveFormModal(page, modal, /\/leave\/request-creation/i);
@@ -1835,7 +1840,7 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: LEAVE_CFG.leaveType,
                 startDate,
                 endDate: badEndDate,
-                reason: 'QA_CREATE_20_INVALID_DATE',
+                reason: LEAVE_DATA.reasons.invalidDate,
             });
             await captureEvidence(page, testInfo, `01 - Start=${startDate} End=${badEndDate} (không hợp lệ)`);
             await submitLeaveFormModal(page, modal, /\/leave\/request-creation/i);
@@ -1860,9 +1865,9 @@ test.describe('Leave Requests - Create', () => {
         const existing = await createLeaveFixture(page, {
             employee: LEAVE_CFG.employeeB,
             startDate: overlapDate,
-            startBreakdown: 'first_half',
-            endBreakdown: 'first_half',
-            reason: 'QA_CREATE_21_EXISTING_APPROVED',
+            startBreakdown: LEAVE_DATA.breakdowns.firstHalf,
+            endBreakdown: LEAVE_DATA.breakdowns.firstHalf,
+            reason: LEAVE_DATA.reasons.overlapExisting,
         });
 
         try {
@@ -1874,9 +1879,9 @@ test.describe('Leave Requests - Create', () => {
                 leaveType: existing.leaveType,
                 startDate: existing.startDate,
                 endDate: existing.startDate,
-                startBreakdown: 'full_day',
-                endBreakdown: 'full_day',
-                reason: 'QA_CREATE_21_OVERLAP_ATTEMPT',
+                startBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                endBreakdown: LEAVE_DATA.breakdowns.fullDay,
+                reason: LEAVE_DATA.reasons.overlapAttempt,
             });
             await captureEvidence(page, testInfo, `01 - Tạo đơn trùng ngày ${existing.startDate}`);
             await submitLeaveFormModal(page, modal, /\/leave\/request-creation/i);
