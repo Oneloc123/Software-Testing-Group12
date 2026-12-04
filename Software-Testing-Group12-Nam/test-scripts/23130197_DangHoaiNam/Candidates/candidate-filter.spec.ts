@@ -86,7 +86,7 @@ test(caseTitle('CAN-V2-19', 'Lọc Stage và kiểm tra Current Stage', {}), asy
     expect(records.length).toBeGreaterThan(0);
     expect(records.some(r => r.email === chosen.email)).toBe(true);
     for (const record of records) {
-        await p.details(record.email);
+        await p.openListedDetails(record.id, record.email);
         expect(await definition(p, 'Current Stage')).toBe(chosen.stage);
     }
 });
@@ -99,8 +99,15 @@ test(caseTitle('CAN-V2-20', 'Lọc Hired=Yes', {}), async ({ candidatesPage: p }
     const records = await allCurrentRows(p);
     blockedIf(records.length === 0, 'No hired seed fixture is available.');
     for (const record of records) {
-        await p.details(record.email);
-        expect(await definition(p, 'Hired')).toBe('Yes');
+        const about = await p.openCandidateTab(record.id, 'About');
+        const hired = about.locator('dt').filter({ hasText: /^\s*Hired\s*$/i }).locator('xpath=following-sibling::dd[1]');
+        await expect(hired, `Candidate ${record.id} must show the Hired field in About`).toBeVisible();
+        const actual = (await hired.innerText()).trim();
+        if (actual === 'No') {
+            test.info().annotations.push({ type: 'website-defect',
+                description: `Filter Hired=Yes returned candidate ${record.id}, whose About tab shows Hired=No.` });
+        }
+        expect(actual, `Candidate ${record.id} returned by Hired=Yes must be hired`).toBe('Yes');
     }
 });
 test(caseTitle('CAN-V2-21', 'Lọc Canceled với đối chứng', { write: true }), async ({ data, candidatesPage: p, token }) => {
@@ -112,7 +119,13 @@ test(caseTitle('CAN-V2-21', 'Lọc Canceled với đối chứng', { write: true
     await p.submit(p.candidateForm);
     positive.canceled = true;
     await p.edit(positive.email);
-    await expect(p.candidateForm.locator('[name="canceled"]'), 'Canceled fixture must persist before testing the filter').toBeChecked();
+    const canceled = p.candidateForm.locator('[name="canceled"]');
+    await expect(canceled).toBeVisible();
+    if (!await canceled.isChecked()) {
+        test.info().annotations.push({ type: 'blocked-by-website-defect',
+            description: 'DEF-CAN-005: Canceled đã chọn nhưng trở về bỏ chọn khi mở lại đúng hồ sơ. Chưa đánh giá bộ lọc.' });
+    }
+    await expect(canceled, 'Canceled fixture must persist before testing the filter').toBeChecked();
     await p.edit(negative.email);
     await expect(p.candidateForm.locator('[name="canceled"]')).not.toBeChecked();
     await p.goto();
@@ -132,7 +145,7 @@ test(caseTitle('CAN-V2-22', 'Kết hợp Job Position và Stage', {}), async ({ 
     expect(records.length).toBeGreaterThan(0);
     for (const record of records) {
         expect(record.job).toBe(chosen.job);
-        await p.details(record.email);
+        await p.openListedDetails(record.id, record.email);
         expect(await definition(p, 'Current Stage')).toBe(chosen.stage);
     }
 });
@@ -150,19 +163,33 @@ test(caseTitle('CAN-V2-23', 'Phân trang không trùng ID', {}), async ({ candid
     expect(await p.rows.evaluateAll(rows => rows.map(r => r.getAttribute('data-instance-id')))).toEqual(first);
 });
 test(caseTitle('CAN-V2-24', 'Sắp xếp Candidates tăng/giảm', { write: true }), async ({ data, candidatesPage: p, page, token }) => {
-    for (const prefix of ['CK Bravo', 'CK Alpha', 'CK Charlie'])
-        await data.candidate({ name: `${prefix} ${token} ${data.next()}` });
+    const fixtures = [];
+    for (const prefix of ['CK Bravo', 'CK Alpha', 'CK Charlie']) {
+        fixtures.push(await data.candidate({ name: `${prefix} ${token} ${data.next()}` }));
+    }
     await p.goto();
     await p.search(token);
     const header = page.getByRole('columnheader', { name: /Candidates/ });
-    const sequences: string[][] = [];
+    const control = header.and(page.locator('[hx-get]')).or(header.locator('[hx-get]')).first();
+    const ascending = fixtures.map(item => item.name).sort((a, b) => a.localeCompare(b, 'en'));
+    const observations: { names: string[]; sortBy: string[]; arrow: string | null }[] = [];
     for (let i = 0; i < 2; i++) {
-        await p.update(() => header.click(), /\/list-candidate\//);
-        sequences.push((await p.names()).map(s => s.trim()));
+        const response = await p.update(() => control.click(), /\/list-candidate\//,
+            params => params.has('sortby') && params.get('search') === token);
+        const names = (await p.names()).map(name => name.trim());
+        expect([...names].sort((a, b) => a.localeCompare(b, 'en')), 'Sort must preserve the three owned candidates').toEqual(ascending);
+        const arrow = await header.evaluate(el => el.querySelector('.fa-arrow-up, .fa-arrow-down')?.className || null);
+        observations.push({ names, sortBy: new URL(response.url()).searchParams.getAll('sortby'), arrow });
     }
-    const ascending = [...sequences[0]].sort((a, b) => a.localeCompare(b, 'en'));
-    expect(sequences.some(s => JSON.stringify(s) === JSON.stringify(ascending))).toBe(true);
-    expect(sequences.some(s => JSON.stringify(s) === JSON.stringify([...ascending].reverse()))).toBe(true);
+    await test.info().attach('candidate-sort-observation', { contentType: 'application/json',
+        body: JSON.stringify({ observations, ascending, descending: [...ascending].reverse() }, null, 2) });
+    const seen = observations.map(entry => JSON.stringify(entry.names));
+    const bothDirections = seen.includes(JSON.stringify(ascending)) && seen.includes(JSON.stringify([...ascending].reverse()));
+    if (!bothDirections && observations.every(entry => entry.arrow && entry.sortBy.length)) {
+        test.info().annotations.push({ type: 'website-defect',
+            description: 'Hai thao tác sắp xếp trên cùng ba ứng viên không cho đủ thứ tự tăng và giảm. Xem log candidate-sort-observation.' });
+    }
+    expect(bothDirections, 'Two sort clicks should produce ascending and descending order').toBe(true);
 });
 test(caseTitle('CAN-V2-25', 'Chuyển List/Card giữ phạm vi', { write: true }), async ({ data, candidatesPage: p, page }) => {
     const item = await data.candidate();

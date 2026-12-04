@@ -85,18 +85,32 @@ test(caseTitle('MTG-V2-30', 'Active=Yes loại cuộc họp archived', { write: 
 });
 test(caseTitle('MTG-V2-31', 'Date sort tăng và giảm đúng thứ tự', { write: true }), async ({ data, meetingsPage: p, page, token }) => {
     const first = await data.meeting({ date: meetingDate(1) });
-    const second = await data.meeting({ date: meetingDate(2) });
-    const third = await data.meeting({ date: meetingDate(3) });
+    const second = await data.meeting({ date: meetingDate(12) });
+    const third = await data.meeting({ date: meetingDate(35) });
     await p.goto();
     await p.search(token);
-    const orders: string[][] = [];
+    const header = page.getByRole('columnheader', { name: /\bDate$/ });
+    const control = header.locator('[hx-get]');
+    const expected = [first.id!, second.id!, third.id!];
+    const observations: { ids: string[]; sortBy: string[]; arrow: string | null }[] = [];
     for (let i = 0; i < 2; i++) {
-        await p.update(() => page.getByRole('columnheader', { name: /Date/ }).click(), /\/meetings-list\//);
-        orders.push(await p.rows.evaluateAll(rows => rows.map(r => r.getAttribute('data-instance-id')!)));
+        const response = await p.update(() => control.click(), /\/pms\/meetings-list\//,
+            params => params.has('sortby') && params.get('search') === token);
+        const ids = await p.rows.evaluateAll(rows => rows.map(row => row.getAttribute('data-instance-id')!));
+        expect([...ids].sort(), 'Date sort must preserve the three owned meetings').toEqual([...expected].sort());
+        const arrow = await header.evaluate(el => el.querySelector('.fa-arrow-up, .fa-arrow-down')?.className || null);
+        observations.push({ ids, arrow, sortBy: new URL(response.url()).searchParams.getAll('sortby') });
     }
-    const asc = [first.id!, second.id!, third.id!];
-    expect(orders).toContainEqual(asc);
-    expect(orders).toContainEqual([...asc].reverse());
+    const desc = [...expected].reverse();
+    await test.info().attach('meeting-date-sort-observation', { contentType: 'application/json',
+        body: JSON.stringify({ dates: [first.date, second.date, third.date], observations, expected, desc }, null, 2) });
+    const seen = observations.map(entry => JSON.stringify(entry.ids));
+    const bothDirections = seen.includes(JSON.stringify(expected)) && seen.includes(JSON.stringify(desc));
+    if (!bothDirections && observations.every(entry => entry.arrow && entry.sortBy.length)) {
+        test.info().annotations.push({ type: 'website-defect',
+            description: 'Cùng ba cuộc họp còn nguyên, nhưng hai lần đổi chiều Date không cho đủ thứ tự thời gian tăng và giảm. Liên quan DEF-MTG-001.' });
+    }
+    expect(bothDirections, 'Two Date sort clicks must return both chronological orders').toBe(true);
 });
 test(caseTitle('MTG-V2-35', 'Employee và Manager kết hợp AND', { write: true }), async ({ data, meetingsPage: p, token }) => {
     const yes = await data.meeting();

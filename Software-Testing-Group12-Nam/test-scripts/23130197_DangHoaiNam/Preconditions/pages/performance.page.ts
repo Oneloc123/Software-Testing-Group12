@@ -10,7 +10,7 @@ export class PerformancePage extends BasePage {
   row(title: string): Locator { return this.rows.filter({ has: this.page.getByText(title, { exact: true }) }); }
   async goto(): Promise<void> { await this.open(URLS.meetings, '#filterForm'); await expect(this.page.locator('#meetingManagerContainer')).toBeVisible(); await this.listReady(this.rows); }
   async search(value: string): Promise<void> {
-    await this.update(async () => { const search = this.filter.locator('[name="search"]').first(); await search.fill(value); await search.press('Enter'); }, /\/pms\/meetings-list\//);
+    await this.searchText(value, /\/pms\/meetings-list\//);
   }
   async apply(): Promise<void> { await this.openFilter(); await this.update(() => this.filter.locator('#applyFilter').click(), /\/pms\/meetings-list\//); }
   async openCreate(): Promise<void> {
@@ -56,14 +56,28 @@ export class PerformancePage extends BasePage {
   }
   async archive(title: string, archived = true): Promise<void> {
     await this.goto(); await this.search(title);
-    const row = this.row(title);
-    await this.confirmAction(() => row.getByTitle(archived ? 'Archive' : /Un.?archive/i).click(), true);
+    const button = this.row(title).getByTitle(archived ? 'Archive' : /Un.?archive/i);
+    await this.confirmMeetingChange(button);
+  }
+  private async confirmMeetingChange(button: Locator): Promise<void> {
+    const endpoint = await button.locator('xpath=ancestor::form[1]').getAttribute('hx-post');
+    expect(endpoint, 'Meeting action must declare its POST endpoint').toBeTruthy();
+    const action = new URL(endpoint!, this.page.url());
+    const [response] = await Promise.all([
+      this.page.waitForResponse(reply => reply.request().method() === 'POST'
+        && new URL(reply.url()).origin === action.origin && new URL(reply.url()).pathname === action.pathname),
+      this.confirmAction(() => button.click(), true),
+    ]);
+    expect(response.ok(), 'Confirmed meeting action must complete before reloading the list').toBe(true);
+    await response.finished();
   }
   async delete(title: string, accept = true): Promise<void> {
     await this.goto(); await this.search(title);
     const row = this.row(title);
-    if (!await row.count()) return;
-    await this.confirmAction(() => row.getByTitle('Delete', { exact: true }).click(), accept);
+    await expect(row, 'Locate the owned meeting before deleting it').toHaveCount(1);
+    const button = row.getByTitle('Delete', { exact: true });
+    if (accept) await this.confirmMeetingChange(button);
+    else await this.confirmAction(() => button.click(), false);
     await this.goto(); await this.search(title);
     await expect(this.row(title)).toHaveCount(accept ? 0 : 1);
   }
