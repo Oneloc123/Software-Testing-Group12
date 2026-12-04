@@ -1,0 +1,27 @@
+{
+  "routes": {
+    "login": "/login/",
+    "leaveRequests": "/leave/request-view/",
+    "myLeaveRequests": "/leave/user-request-view/"
+  },
+  "defaults": {
+    "employeeA": "Emily Carter",
+    "employeeB": "Priya Raman",
+    "leaveType": "Annual Leave",
+    "unassignedType": "QA Restricted Type",
+    "workdayLeadDays": 45
+  },
+  "breakdowns": {
+    "fullDay": "full_day",
+    "firstHalf": "first_half"
+  },
+  "reasons": {
+    "singleDay": "QA_CREATE_12_SINGLE_DAY",
+    "multiDay": "QA_CREATE_13_MULTI_DAY",
+    "halfDay": "QA_CREATE_14_HALF_DAY",
+    "employeeB": "QA_CREATE_18_EMP_B",
+    "invalidDate": "QA_CREATE_20_INVALID_DATE",
+    "overlapExisting": "QA_CREATE_21_EXISTING_APPROVED",
+    "overlapAttempt": "QA_CREATE_21_OVERLAP_ATTEMPT"
+  }
+}
