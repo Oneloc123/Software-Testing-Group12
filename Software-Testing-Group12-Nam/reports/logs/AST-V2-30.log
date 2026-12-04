@@ -1,0 +1,64 @@
+CASE_ID: AST-V2-30
+TITLE: AST-V2-30 - Allocation thiếu ảnh bàn giao @write
+RUN_ID: CKmvxblqmd
+RESULT: Failed
+PLAYWRIGHT_STATUS: failed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:23:29.726Z
+DURATION_MS: 51571
+RETRY: 0
+SOURCE: test-results/CKmvxblqmd/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.417Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+Error: Expected validation error for assign_images
+
+Timeout 20000ms exceeded while waiting on the predicate
+
+   at ..\src\pages\base.page.ts:113
+
+  111 |       const errors = await explicit.count() ? await explicit.innerText() : await field.locator('xpath=..').innerText();
+  112 |       return invalid || /This field is required\.|required/i.test(errors);
+> 113 |     }, { message: `Expected validation error for ${name}` }).toBe(true);
+      |                                                              ^
+  114 |   }
+  115 |
+  116 |   async confirmAction(action: () => Promise<unknown>, accept: boolean, diagnostic?: string): Promise<void> {
+    at AssetsPage.fieldError (D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\src\pages\base.page.ts:113:62)
+    at D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\tests\02-assets\asset-assign.spec.ts:22:13
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "AST-V2-30"
+  },
+  {
+    "type": "cleanup-retained",
+    "description": "1 owned asset(s) returned; allocation history retained by website policy. See attachment."
+  }
+]
+
+=== SCREENSHOTS ===
+evidence/final/screenshots/AST-V2-30-CKmvxblqmd-retry0-1-screenshot.png
+evidence/final/screenshots/AST-V2-30-CKmvxblqmd-retry0-2-failure-before-cleanup.png
+
+=== RECORDED ATTACHMENTS ===
+screenshot | image/png | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-ef245-on-thiếu-ảnh-bàn-giao-write-chromium\test-failed-1.png
+failure-before-cleanup | image/png | (inline body)
+retained-resources | application/json | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-ef245-on-thiếu-ảnh-bàn-giao-write-chromium\attachments\retained-resources-8c180a1e14253d1e17abd5a2c484d8f3049b3279.json
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-ef245-on-thiếu-ảnh-bàn-giao-write-chromium\video.webm
+error-context | text/markdown | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-ef245-on-thiếu-ảnh-bàn-giao-write-chromium\error-context.md
+trace | application/zip | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-ef245-on-thiếu-ảnh-bàn-giao-write-chromium\trace.zip
+
+=== EVIDENCE EXPORT ISSUES ===
+None
