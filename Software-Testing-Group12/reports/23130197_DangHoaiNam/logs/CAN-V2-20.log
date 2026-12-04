@@ -1,0 +1,55 @@
+CASE_ID: CAN-V2-20
+TITLE: CAN-V2-20 - Lọc Hired=Yes @read
+RUN_ID: CKmvxav5fo
+RESULT: Failed
+PLAYWRIGHT_STATUS: failed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:03:51.888Z
+DURATION_MS: 39888
+RETRY: 0
+SOURCE: test-results/CKmvxav5fo/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.366Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: "Yes"
+Received: "No"
+
+  101 |     for (const record of records) {
+  102 |         await p.details(record.email);
+> 103 |         expect(await definition(p, 'Hired')).toBe('Yes');
+      |                                              ^
+  104 |     }
+  105 | });
+  106 | test(caseTitle('CAN-V2-21', 'Lọc Canceled với đối chứng', { write: true }), async ({ data, candidatesPage: p, token }) => {
+    at D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\tests\01-recruitment\candidate-filter.spec.ts:103:46
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "CAN-V2-20"
+  }
+]
+
+=== SCREENSHOTS ===
+evidence/final/screenshots/CAN-V2-20-CKmvxav5fo-retry0-1-screenshot.png
+
+=== RECORDED ATTACHMENTS ===
+screenshot | image/png | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-94e9c--V2-20---Lọc-Hired-Yes-read-chromium\test-failed-1.png
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-94e9c--V2-20---Lọc-Hired-Yes-read-chromium\video.webm
+error-context | text/markdown | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-94e9c--V2-20---Lọc-Hired-Yes-read-chromium\error-context.md
+trace | application/zip | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-94e9c--V2-20---Lọc-Hired-Yes-read-chromium\trace.zip
+
+=== EVIDENCE EXPORT ISSUES ===
+None

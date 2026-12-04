@@ -1,0 +1,40 @@
+CASE_ID: AST-V2-29
+TITLE: AST-V2-29 - Allocation thiếu Assigned To @write
+RUN_ID: CKmvxblqmd
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:22:53.441Z
+DURATION_MS: 27456
+RETRY: 0
+SOURCE: test-results/CKmvxblqmd/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.412Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "AST-V2-29"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxblqmd\02-assets-asset-assign-AST-fdead-ion-thiếu-Assigned-To-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None
