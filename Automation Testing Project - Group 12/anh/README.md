@@ -1,35 +1,62 @@
-# Thành phần kiểm thử của Ngọc Ánh
+# Bộ kiểm thử Horilla của Ngọc Ánh
 
-Thành phần này được tích hợp vào cấu hình Playwright dùng chung của Group 12. Các bài kiểm thử được chia thành ba bộ:
+Bộ test được tinh gọn theo hướng **chỉ kiểm thử những trang và thao tác có thể quan sát được bằng tài khoản Admin trên Horilla Demo**. Không giả định rằng Admin có quyền tạo Stage, Task, Offboarding Process hoặc Add Employee nếu giao diện không hiển thị các thao tác đó.
 
-- `tests/attendance.spec.js`: 28 test case Attendance (TC01–TC28).
-- `tests/onboarding.spec.js`: 30 test case Onboarding (TC01–TC30).
-- `tests/offboarding.spec.js`: 30 test case Offboarding (TC01–TC30).
+## Phạm vi hiện tại
+
+| Chức năng | Số testcase | Phạm vi |
+|---|---:|---|
+| Attendance | 14 | Attendance Dashboard, My Attendances, bộ lọc, tìm kiếm, Monthly Summary |
+| Onboarding | 11 | Onboarding View, Candidate View, danh sách, tìm kiếm, bộ lọc, tải lại trang |
+| Offboarding | 8 | Exit Process, tìm kiếm, List/Card, bộ lọc, tải lại trang |
+| **Tổng** | **33** | **Chỉ dùng phiên Admin; không tạo/sửa/xóa dữ liệu** |
+
+Các testcase tạo Candidate, Stage, Task, Process và Add Employee được thay bằng kiểm thử danh sách, tìm kiếm, bộ lọc, chế độ hiển thị và khả năng tải lại trang. Lý do: các nút tạo tương ứng không được xác nhận là hiện diện trên giao diện demo mà báo cáo lỗi ghi nhận.
 
 ## Chuẩn bị
 
-1. Mở terminal tại thư mục gốc `Automation Testing Project - Group 12`.
-2. Cài dependencies và Chromium theo README của nhóm.
-3. Tạo `.env` từ `.env.example`, kiểm tra `BASE_URL`.
-4. Chạy `npm run auth:save:anh`, đăng nhập bằng tài khoản kiểm thử phù hợp trong Chromium rồi nhấn Enter tại Terminal. Phiên được lưu tại `anh/playwright/.auth/user.json` và không được commit.
-5. Điền các fixture `ATTENDANCE_*`, `ONBOARDING_*`, `OFFBOARDING_*` trong `.env` nếu test cần đối chiếu record cụ thể.
+1. Tại thư mục gốc dự án, cài thư viện và Chromium nếu chưa cài:
 
-## Chạy test
+   ```bash
+   npm ci
+   npx playwright install chromium
+   ```
+
+2. Tạo `.env` từ `.env.example`, giữ `BASE_URL=https://hr.demo.horilla.com`.
+3. Tạo phiên Admin:
+
+   ```bash
+   npm run auth:save:anh
+   ```
+
+4. Đăng nhập bằng tài khoản Admin được cấp trong cửa sổ Chromium. Quay lại Terminal và nhấn Enter để lưu phiên.
+
+Không chia sẻ hoặc commit `anh/playwright/.auth/user.json` vì tệp này chứa trạng thái đăng nhập.
+
+## Chạy kiểm thử
 
 ```bash
+# Chạy toàn bộ 33 testcase của Ngọc Ánh
 npm run test:anh
+
+# Chạy riêng từng chức năng
 npm run test:anh:attendance
 npm run test:anh:onboarding
 npm run test:anh:offboarding
+
+# Liệt kê testcase mà chưa chạy
+npx playwright test --project=anh --list
+
+# Mở báo cáo HTML
+npm run report
 ```
 
-## Lưu ý dữ liệu
+## Nguyên tắc
 
-Các test có khả năng tạo/sửa dữ liệu được bảo vệ bằng `RUN_ATTENDANCE_MUTATIONS`, `RUN_ONBOARDING_MUTATIONS` và `RUN_OFFBOARDING_MUTATIONS`. Mặc định các cờ này là `false`; chỉ bật khi dùng tenant và tài khoản chuyên dành cho kiểm thử. Các thao tác gửi email, xóa dữ liệu, khóa tài khoản và clock action có cờ cho phép riêng. Không bật cờ chỉ để giảm số lượng Skipped. Skipped thường có nghĩa là thiếu fixture, quyền, vai trò hoặc tính năng cần thiết.
-
-Một số test Offboarding chạy với vai trò Employee cần storage state Employee riêng; cấu hình `OFFBOARDING_EMPLOYEE_STORAGE_STATE` trong `.env` bằng đường dẫn tương đối từ thư mục gốc. Không dùng phiên Admin để giả lập vai trò Employee.
-
-## Tài liệu và tham chiếu
-
-- `test-cases/Group12_23130017_DoanNgocAnh.xlsx`: file Excel test case/test design đi kèm bài.
-- `references/horilla-assets/`: các tệp JavaScript tham chiếu giao diện Horilla; không được nạp vào Playwright test runner.
+- Điều hướng thẳng đến URL cần kiểm thử, không tải Dashboard và rê chuột qua menu trước mỗi testcase.
+- Chờ `domcontentloaded`, không chờ toàn bộ tài nguyên `load` không cần thiết.
+- Không tự động tạo, sửa, xóa dữ liệu; không gửi email hoặc thay đổi trạng thái nhân viên.
+- Chấp nhận danh sách dạng bảng, dạng thẻ hoặc trạng thái rỗng hợp lệ.
+- Không dùng `test.skip()` để che lỗi selector hoặc thiếu quyền.
+- Khi website chuyển về trang đăng nhập hoặc trang khác, testcase báo rõ URL thực tế để phân biệt lỗi phiên/quyền với lỗi hiển thị.
+- Bộ test chưa được xác nhận PASS trên website trực tiếp trong môi trường tạo ZIP này. Cần chạy lại trên máy có kết nối tới `hr.demo.horilla.com`.
