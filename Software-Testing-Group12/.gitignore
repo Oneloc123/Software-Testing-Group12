@@ -13,3 +13,5 @@ playwright/.auth/
 /screenshots/video-playback-sample.png
 test-data/files/generated/
 *.tsbuildinfo
+
+/.auth/

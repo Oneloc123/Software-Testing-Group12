@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { TestInfo } from '@playwright/test';
 import { env } from '../config/env.config';
-import candidateDefaults from '../../../../test-data/candidate-data.json';
-import assetDefaults from '../../../../test-data/asset-data.json';
-import meetingDefaults from '../../../../test-data/meeting-data.json';
+import candidateDefaults from '../../../../test-data/23130197_DangHoaiNam/candidate-data.json';
+import assetDefaults from '../../../../test-data/23130197_DangHoaiNam/asset-data.json';
+import meetingDefaults from '../../../../test-data/23130197_DangHoaiNam/meeting-data.json';
 
 export function testToken(info: TestInfo): string {
   return `${(process.env.RUN_ID || 'local').replace(/[^a-z0-9]/gi, '').slice(-10)}${info.retry}${randomBytes(3).toString('hex')}`;

@@ -24,33 +24,45 @@ export class TestData {
   private persist(): void {
     fs.writeFileSync(this.info.outputPath('owned-resources.json'), JSON.stringify(this.resources, null, 2));
   }
-  async candidate(overrides: Partial<CandidateData> = {}): Promise<CandidateRecord> {
+  prepareCandidate(overrides: Partial<CandidateData> = {}): CandidateRecord {
     const data = candidateData(this.next(), overrides);
     if (!data.email.includes(this.token)) throw new Error('Refusing to own a candidate without this test marker');
     this.record({ kind: 'candidate', value: data });
-    (data as CandidateRecord).id = await this.candidates.create(data);
+    return data;
+  }
+  async candidate(overrides: Partial<CandidateData> = {}): Promise<CandidateRecord> {
+    const data = this.prepareCandidate(overrides);
+    data.id = await this.candidates.create(data);
     this.persist(); return data;
   }
-  async asset(overrides: Partial<AssetData> = {}): Promise<AssetRecord> {
+  async asset(overrides: Partial<AssetData> = {}, { verifyStatus = true } = {}): Promise<AssetRecord> {
     const data = assetData(this.next(), overrides);
     if (!data.serial.includes(this.token)) throw new Error('Refusing to own an asset without this test marker');
     this.record({ kind: 'asset', value: data });
     (data as AssetRecord).id = await this.assets.create(data);
     this.persist();
-    await expect(this.assets.row(data.serial).locator('td').nth(3), 'Fixture status must persist before filter assertions').toHaveText(data.status);
+    if (verifyStatus) {
+      await expect(this.assets.row(data.serial).locator('td').nth(3), 'Fixture status must persist before filter assertions').toHaveText(data.status);
+    }
     return data;
   }
-  async meeting(overrides: Partial<MeetingData> = {}): Promise<MeetingRecord> {
+  prepareMeeting(overrides: Partial<MeetingData> = {}): MeetingRecord {
     const data = meetingData(this.next(), overrides);
     if (!data.title.includes(this.token)) throw new Error('Refusing to own a meeting without this test marker');
     this.record({ kind: 'meeting', value: data });
-    (data as MeetingRecord).id = await this.meetings.create(data);
+    return data;
+  }
+  async meeting(overrides: Partial<MeetingData> = {}): Promise<MeetingRecord> {
+    const data = this.prepareMeeting(overrides);
+    data.id = await this.meetings.create(data);
     this.persist(); return data;
   }
   async allocation(): Promise<AssetRecord> {
     const data = await this.asset();
-    data.allocated = true; this.persist();
-    await this.assets.allocate(data);
+    await this.assets.allocate(data, () => {
+      data.allocated = true;
+      this.persist();
+    });
     return data;
   }
   async returned(status = 'Healthy'): Promise<AssetRecord> {
@@ -72,7 +84,14 @@ export class TestData {
           await cleanupOwned(this.meetings.page, 'meeting', entry.value, this.token);
         } else {
           if (!entry.value.serial.includes(this.token)) throw new Error('Ownership check failed');
+          if (entry.value.returned) {
+            // returnAsset already verified the returned allocation in the UI.
+            entry.value.retained = true;
+            retained.push(entry.value);
+            continue;
+          }
           if (entry.value.allocated) {
+            if (await this.assets.modal.isVisible()) await this.assets.closeModal();
             await this.assets.allocations(); await this.assets.searchAllocation(entry.value);
             if (await this.assets.row(entry.value.serial).count()) {
               if (await this.assets.row(entry.value.serial).getByRole('button', { name: 'Return', exact: true }).count()) await this.assets.returnAsset(entry.value);
@@ -114,7 +133,7 @@ export type AppFixtures = {
 export const test = base.extend<AppFixtures>({
   executionPolicy: [async ({}, use, info) => {
     base.skip(info.title.includes('@write') && !env.allowMutations, 'Blocked: ALLOW_MUTATIONS=false; this case needs owned disposable data.');
-    info.annotations.push({ type: 'case-id', description: info.title.match(/(?:CAN|AST|MTG)-V2-\d{2}/)?.[0] });
+    info.annotations.push({ type: 'case-id', description: info.title.match(/DEF-(?:CAN|AST|MTG)-\d{3}|(?:CAN|AST|MTG)-V2-\d{2}/)?.[0] });
     await use();
   }, { auto: true }],
   candidatesPage: async ({ page }, use) => { await use(new CandidatesPage(page)); },
