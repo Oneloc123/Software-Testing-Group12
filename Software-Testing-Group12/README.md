@@ -1,280 +1,178 @@
-\# Software Testing Project — Group 12
+# Software Testing Project — Group 12
 
+## 1. Project Overview
 
+Đây là dự án kiểm thử phần mềm (Manual & Automation Testing) của **Group 12** cho hệ thống quản lý nhân sự **Horilla HRMS**.
 
-\## 1. Project Overview
+Dự án sử dụng **Playwright** (JavaScript và TypeScript) để tự động hóa kiểm thử các chức năng nghiệp vụ chính của hệ thống Horilla HRMS, dùng chung cấu hình, phụ thuộc và dữ liệu kiểm thử cho cả 5 thành viên trong nhóm.
 
+---
 
+## 2. Website được kiểm thử & Liên kết bàn giao
 
-Group 12 kiểm thử chức năng của Horilla HRMS bằng Playwright. Dự án dùng chung cấu hình trình duyệt, dữ liệu thử và báo cáo cho năm thành viên. Có thể chạy theo thành viên, theo mã test case hoặc chạy chung bằng một lệnh.
+- **Website:** [Horilla HRMS Demo](https://hr.demo.horilla.com/)
+- **GitHub Repository:** https://github.com/Oneloc123/Software-Testing-Group12.git
+- **Google Sheets – Test Cases:** https://docs.google.com/spreadsheets/d/1wrkdcNGu5r3Na2aPEN8ZU6CQ93wlo7zulGoj2DNdjzI/edit?usp=sharing
+- **Google Sheets – Task Assignment & Progress:** https://docs.google.com/spreadsheets/d/1n4Jcsyh-vxERjSx_KGfO5XCVH_Ihrq8x0nRvg4ppaOw/edit?usp=sharing
+- **Google Sheets – Defect List:** https://docs.google.com/spreadsheets/d/1LEBGlcBryalgWaWaH9Bt6E18jNVLXyKYQsfebIS0IvU/edit?usp=sharing
+- **Google Slides – Final Presentation:** https://docs.google.com/presentation/d/19SPFgLznO44bAOZ-iQJLkUYpql2HK2ySrZDe3754cxg/edit
+- **Google Drive – Test Report & Evidence:** https://drive.google.com/drive/folders/1MvSpcXnamGw4wk8RoEGZ9umwyX2-Rk3t?usp=sharing
 
+---
 
+## 3. Danh sách thành viên
 
-Dự án đăng ký \*\*426 ca nghiệp vụ\*\* và \*\*2 bước thiết lập phiên đăng nhập\*\*. Với URL demo, cấu hình chọn \*\*415 ca nghiệp vụ\*\* trước khi từng ca kiểm tra điều kiện chạy. Bộ \*\*14 ca tái kiểm defect của Nam\*\* dùng cấu hình riêng.
+| STT | MSSV | Họ và tên | GitHub | Thư mục trong `test-scripts/` | Phạm vi phụ trách | Số ca |
+| :-: | :--- | :--- | :--- | :--- | :--- | ---: |
+| 1 | `23130017` | Đoàn Ngọc Ánh | `NgocAnh998` | `23130175_DoanNgocAnh_TestScripts/` | Attendance, Onboarding, Offboarding | 33 |
+| 2 | `23130107` | Nguyễn Đình Hiếu | `hieuquenbt` | `23130197_NguyenDinhHieu_TestScripts/` | Bonus Points, Projects, Tickets Configuration | 84 |
+| 3 | `23130111` | Lại Thị Hòa | `LaiThiHoa01` | `23130111_LaiThiHoa_TestScripts/` | Employees, Payroll Allowances, Leave Requests | 124 |
+| 4 | `23130175` | Trần Bửu Lộc | `Oneloc123` | `23130175_TranBuuLoc_TestScripts/` | Scheduled Interviews, Rotating Shift Assign, Shift Requests | 80 |
+| 5 | `23130197` | Đặng Hoài Nam | `23130197-Nam` | `23130197_DangHoaiNam_TestScripts/` | Recruitment Candidates, Assets, Performance Meetings & Defect Regression | 105 |
 
+---
 
+## 4. Công nghệ và công cụ sử dụng
 
-\## 2. Website được kiểm thử
+- **Node.js (v20+, khuyến nghị v22 LTS) & npm:** Môi trường thực thi và quản lý gói phụ thuộc.
+- **Playwright (`@playwright/test` `^1.64.1`) & Chromium:** Framework tự động hóa kiểm thử End-to-End trên trình duyệt.
+- **JavaScript & TypeScript (`^5.9.3`, `@types/node` `^26.6.6`):** Ngôn ngữ viết test scripts, Page Objects, fixtures và helpers.
+- **dotenv (`^17.4.2`) & fflate (`^0.8.3`):** Nạp biến môi trường và hỗ trợ xử lý dữ liệu/báo cáo.
+- **GitHub & GitHub Actions:** Quản lý mã nguồn và cấu hình CI (`.github/workflows/playwright.yml`).
+- **Google Sheets & Google Drive:** Quản lý test cases, defect list, báo cáo và minh chứng chạy test.
 
+---
 
-
-\[Horilla HRMS Demo](https://hr.demo.horilla.com/) là hệ thống quản lý nhân sự. Phạm vi kiểm thử gồm tuyển dụng, nhân viên, chấm công, nghỉ phép, ca làm, phụ cấp, tài sản, họp đánh giá, dự án và cấu hình ticket.
-
-
-
-\## 3. Danh sách thành viên
-
-
-
-| Thành viên | Thư mục trong `tests/test-scripts/` | Phạm vi phụ trách | Số ca |
-
-| --- | --- | --- | ---: |
-
-| Lại Thị Hoa | `23130111\_LaiThiHoa` | Employees, Payroll Allowances, Leave Requests | 124 |
-
-| Đoàn Ngọc Ánh | `23130175\_DoanNgocAnh` | Attendance, Onboarding, Offboarding | 33 |
-
-| Trần Bửu Lộc | `23130175\_TranBuuLoc` | Scheduled Interviews, Rotating Shift Assign, Shift Requests | 80 |
-
-| Đặng Hoài Nam | `23130197\_DangHoaiNam` | Recruitment Candidates, Assets, Performance Meetings | 105 |
-
-| Nguyễn Đình Hiếu | `23130197\_NguyenDinhHieu` | Bonus Points, Projects, Tickets Configuration | 84 |
-
-
-
-\## 4. Công nghệ và công cụ
-
-
-
-\- \*\*Node.js 22 trở lên\*\* và \*\*npm\*\* để cài đặt và chạy dự án.
-
-\- \*\*Playwright Test 1.64.1\*\* và \*\*Chromium\*\* để tự động hóa kiểm thử giao diện.
-
-\- \*\*JavaScript\*\* và \*\*TypeScript\*\* cho test script, fixture và page object.
-
-\- \*\*GitHub\*\* để quản lý mã nguồn. \*\*Google Sheets\*\* và \*\*Google Drive\*\* để quản lý test case, defect, báo cáo và minh chứng.
-
-
-
-\## 5. Cấu trúc thư mục
-
-
+## 5. Cấu trúc thư mục
 
 ```text
-
-Allcode/
-
-├── tests/
-
-│   └── test-scripts/
-
-│       ├── 23130111\_LaiThiHoa/
-
-│       ├── 23130175\_DoanNgocAnh/
-
-│       ├── 23130175\_TranBuuLoc/
-
-│       ├── 23130197\_DangHoaiNam/
-
-│       └── 23130197\_NguyenDinhHieu/
-
-├── test-data/                    # Dữ liệu mẫu và danh mục ca
-
-├── scripts/                      # Reporter tổng hợp minh chứng của nhóm
-
-├── reports/                      # Báo cáo và log sinh ra khi chạy
-
-├── screenshots/                  # Ảnh theo RUN\_ID và mã ca của Nam
-
-├── playwright.config.ts          # Cấu hình chạy chung
-
-├── defect.playwright.config.ts   # Cấu hình tái kiểm defect của Nam
-
-├── .env.example                  # Mẫu cấu hình cục bộ
-
-├── package.json                  # Các lệnh npm
-
-├── package-lock.json
-
-└── group12.txt                   # Các liên kết bàn giao
-
+Software-Testing-Group12/
+├── group12.txt                                        # Tổng hợp liên kết bàn giao và danh sách thành viên
+├── README.md                                          # Tài liệu hướng dẫn dự án (file này)
+├── .gitignore                                         # Quy tắc bỏ qua file tạm, kết quả chạy và node_modules
+├── package.json                                       # Khai báo dependencies và các lệnh npm scripts
+├── package-lock.json                                  # Khóa phiên bản các gói phụ thuộc
+├── tsconfig.json                                      # Cấu hình TypeScript
+├── SETUP-Windows.cmd                                  # Script cài đặt nhanh môi trường trên Windows
+├── auth.json                                          # Dữ liệu phiên đăng nhập dùng cho kiểm thử
+├── .github/
+│   └── workflows/
+│       └── playwright.yml                             # Workflow chạy Playwright trên GitHub Actions
+│
+├── test-scripts/                                      # Mã nguồn automation test của 5 thành viên
+│   ├── 23130111_LaiThiHoa_TestScripts/                # allowances-all.spec.js, employees-all.spec.js, leave-requests-all.spec.js
+│   ├── 23130175_DoanNgocAnh_TestScripts/              # Attendence, Onboarding, Offboarding, Support
+│   ├── 23130175_TranBuuLoc_TestScripts/               # Rotating-Shift-Assign, interview-schedule, shift-request
+│   ├── 23130197_DangHoaiNam_TestScripts/              # Assets, Candidates, Meetings, Preconditions, defect
+│   └── 23130197_NguyenDinhHieu_TestScripts/           # auth.setup.ts, bonus-points.spec.ts, projects.spec.ts, tickets-config-fixed.spec.ts
+│
+└── test-data/                                         # Dữ liệu mẫu và danh mục test case (JSON)
+    ├── 23130111_LaiThiHoa/                            # allowance-data, employee-data, leave-request-data, test-case-catalog
+    └── 23130197_DangHoaiNam/                          # asset-data, candidate-data, meeting-data, test-case-catalog
 ```
 
+---
 
+## 6. Hướng dẫn cài đặt và cấu hình
 
-\## 6. Cài đặt và cấu hình
+### Yêu cầu môi trường
+- **Node.js** từ phiên bản `20` trở lên (khuyến nghị **Node.js 22 LTS**).
+- **npm** đi kèm Node.js.
+- Kết nối mạng tới `https://hr.demo.horilla.com`.
 
+### Cài đặt dependencies và trình duyệt
 
+Mở terminal tại thư mục `Software-Testing-Group12/`:
 
-Mở PowerShell tại thư mục `Allcode` có `package.json`. Dùng các lệnh sau để cài thư viện và Chromium lần đầu.
-
-
-
-```powershell
-
+```bash
+cd Software-Testing-Group12
 npm ci
-
 npx playwright install chromium
-
-npm run typecheck
-
 ```
 
+> Trên **Windows**, có thể chạy file `SETUP-Windows.cmd` trong `Software-Testing-Group12/` để cài đặt `npm install` và `chromium` nhanh.
 
+### Cấu hình biến môi trường (`.env`)
 
-Đặt các biến môi trường trong cửa sổ PowerShell dùng để chạy test.
+Nếu sử dụng file `.env` cục bộ trong `Software-Testing-Group12/`, thiết lập các biến chính sau:
 
-
-
-```powershell
-
-$env:BASE\_URL = 'https://hr.demo.horilla.com'
-
-$env:PLAYWRIGHT\_CHANNEL = 'chromium'
-
-$env:HEADLESS = 'true'
-
-$env:WORKERS = '1'
-
-$env:RETRIES = '0'
-
-$env:ALLOW\_MUTATIONS = 'true'
-
-$env:GROUP12\_VIDEO = 'off'
-
+```env
+HORILLA_BASE_URL=https://hr.demo.horilla.com
+BASE_URL=https://hr.demo.horilla.com
+HORILLA_USERNAME=admin
+HORILLA_PASSWORD=admin
+USERNAME=admin
+PASSWORD=admin
+ADMIN_USER=admin
+ADMIN_PASS=admin
+HEADLESS=true
+WORKERS=1
+RETRIES=0
+ALLOW_MUTATIONS=true
 ```
 
+> **Lưu ý:** Không commit file `.env` chứa thông tin tài khoản thật lên Git (`WORKERS=1` giúp tránh xung đột dữ liệu trên tài khoản demo dùng chung).
 
+---
 
-\- `WORKERS=1` phục vụ tài khoản và dữ liệu demo dùng chung. `ALLOW\_MUTATIONS=true` bật các ca `@write` của Nam. Biến này chỉ điều khiển bộ ca của Nam.
+## 7. Hướng dẫn chạy Test Scripts
 
-\- `GROUP12\_VIDEO=off` tắt quay video cho lượt chạy chung. Bỏ biến này bằng `Remove-Item Env:GROUP12\_VIDEO` nếu cần ghi video.
+Tất cả lệnh dưới đây được chạy từ thư mục `Software-Testing-Group12/`:
 
-\- Các bước đăng nhập dùng tài khoản demo mặc định. Nếu cần tài khoản khác cho bước đăng nhập của Nam và Ánh, có thể sao chép `.env.example` thành `.env` và đặt `USERNAME` / `PASSWORD`, hoặc đặt `HORILLA\_USERNAME` / `HORILLA\_PASSWORD` trong PowerShell. Bước đăng nhập của Hiếu đọc `ADMIN\_USER` / `ADMIN\_PASS`.
+### Liệt kê và chạy toàn bộ Test Suite
 
-\- Dùng một `RUN\_ID` mới cho mỗi lượt chạy để giữ riêng báo cáo. Nếu bỏ biến này, Playwright tự tạo mã. Giữ `.env` và dữ liệu phiên đăng nhập trên máy chạy test.
+```bash
+cd Software-Testing-Group12
 
-
-
-\## 7. Chạy Test Scripts theo thành viên
-
-
-
-| Thành viên | Lệnh PowerShell |
-
-| --- | --- |
-
-| Lại Thị Hoa | `npm run test:hoa` |
-
-| Đoàn Ngọc Ánh | `npm run test:anh` |
-
-| Trần Bửu Lộc | `npm run test:loc` |
-
-| Đặng Hoài Nam | `npm run test:nam` |
-
-| Nguyễn Đình Hiếu | `npm run test:hieu` |
-
-
-
-Để chạy lại `CAN-V2-20` của Nam, tạo mã lượt chạy và lọc theo mã ca.
-
-
-
-```powershell
-
-$env:RUN\_ID = "NAM\_$(Get-Date -Format 'yyyyMMdd\_HHmmssfff')"
-
-npm run test:nam -- --grep 'CAN-V2-20'
-
-```
-
-
-
-Dùng `npm run test:smoke` để kiểm tra nhanh các ca có thẻ `@smoke`. Dùng `npm run test:defects` để chạy bộ tái kiểm defect của Nam. Với bộ defect, đặt `DEFECT\_VIDEO=false` nếu chỉ cần ảnh và log.
-
-
-
-\## 8. Chạy toàn bộ Test Suite
-
-
-
-Sau khi thiết lập môi trường theo mục 6, liệt kê các ca và bắt đầu lượt chạy chung.
-
-
-
-```powershell
-
+# Liệt kê các test cases được nhận diện
 npm run test:list
 
-$env:RUN\_ID = "GROUP12\_$(Get-Date -Format 'yyyyMMdd\_HHmmssfff')"
-
+# Chạy toàn bộ test suite
 npm test
 
+# Chạy nhóm projects Chromium đã cấu hình
+npm run test:chromium
 ```
 
+### Chạy theo từng thành viên (`package.json`)
 
-
-`npm run test:list` liệt kê các ca được chọn mà không thực thi. Khi chạy trên demo dùng chung, cấu hình bỏ qua một số ca tác động đến tài khoản, cấu hình hoặc dữ liệu dùng chung. Một số ca cũng có thể bị `Skipped` nếu thiếu dữ liệu hoặc tài khoản theo vai trò. Xem lý do trong kết quả từng ca.
-
-
-
-Đặt `GROUP12\_INVENTORY=1` để liệt kê toàn bộ ca đã đăng ký.
-
-
-
-```powershell
-
-$env:GROUP12\_INVENTORY = '1'
-
-npm run test:list
-
-Remove-Item Env:GROUP12\_INVENTORY
-
+```bash
+npm run test:lai-thi-hoa
+npm run test:doan-ngoc-anh
+npm run test:tran-buu-loc
+npm run test:dang-hoai-nam
+npm run test:nguyen-dinh-hieu
 ```
 
+### Chạy trực tiếp theo đường dẫn file/thư mục
 
+```bash
+# Bộ test của Lại Thị Hòa
+npx playwright test test-scripts/23130111_LaiThiHoa_TestScripts/
 
-\## 9. Test Reports và Screenshots
+# Bộ test của Đoàn Ngọc Ánh
+npx playwright test test-scripts/23130175_DoanNgocAnh_TestScripts/
 
+# Bộ test của Trần Bửu Lộc
+npx playwright test test-scripts/23130175_TranBuuLoc_TestScripts/
 
+# Bộ test của Đặng Hoài Nam
+npx playwright test test-scripts/23130197_DangHoaiNam_TestScripts/
 
-Sau khi chạy, mở báo cáo HTML trong cùng cửa sổ PowerShell.
-
-
-
-```powershell
-
-npx playwright show-report "reports/playwright-report/$env:RUN\_ID"
-
+# Bộ test của Nguyễn Đình Hiếu
+npx playwright test test-scripts/23130197_NguyenDinhHieu_TestScripts/
 ```
 
+---
 
+## 8. Xem Test Reports và Minh chứng
 
-| Nội dung | Vị trí |
+Sau khi chạy test trong `Software-Testing-Group12/`, mở báo cáo HTML của Playwright bằng lệnh:
 
-| --- | --- |
+```bash
+cd Software-Testing-Group12
+npm run report
+```
 
-| Báo cáo HTML theo thành viên và test case | `reports/playwright-report/<RUN\_ID>/index.html` |
-
-| Kết quả Playwright | `reports/test-results/<RUN\_ID>/playwright-results.json` và `junit.xml` |
-
-| Ảnh và log của cả nhóm | `reports/evidence/group/<RUN\_ID>/screenshots/` và `reports/evidence/group/<RUN\_ID>/logs/` |
-
-| Thống kê của lượt chạy | `reports/evidence/group/<RUN\_ID>/summary.json` |
-
-| Ảnh và phân loại kết quả của Nam | `screenshots/runs/<RUN\_ID>/` và `reports/test-results/<RUN\_ID>/assessment.json` |
-
-| Báo cáo tái kiểm defect của Nam | `reports/assignment9-evidence/<RUN\_ID>/html-report/` và `assessment.json` |
-
-
-
-Mở từng ca trong báo cáo HTML để xem kết quả, thông báo lỗi và các tệp đính kèm. Dùng `<RUN\_ID>` của đúng lượt khi đối chiếu ảnh và log.
-
-
-
-\[GitHub dự án](https://github.com/Oneloc123/Software-Testing-Group12) · \[Test Cases](https://docs.google.com/spreadsheets/d/1wrkdcNGu5r3Na2aPEN8ZU6CQ93wlo7zulGoj2DNdjzI/edit) · \[Defect List](https://docs.google.com/spreadsheets/d/1LEBGlcBryalgWaWaH9Bt6E18jNVLXyKYQsfebIS0IvU/edit) · \[Test Report \& Evidence](https://drive.google.com/drive/folders/1MvSpcXnamGw4wk8RoEGZ9umwyX2-Rk3t)
-
-
-
-
-
+- Báo cáo chi tiết và minh chứng (screenshots, logs, videos) của cả nhóm được tổng hợp trên Google Drive:  
+  https://drive.google.com/drive/folders/1MvSpcXnamGw4wk8RoEGZ9umwyX2-Rk3t?usp=sharing

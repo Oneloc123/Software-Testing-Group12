@@ -8,9 +8,9 @@
     "test": "playwright test",
     "test:list": "playwright test --list",
     "test:chromium": "playwright test --project=chromium-lai-buu --project=chromium-doan --project=chromium-dang --project=chromium-hieu",
-    "test:lai-thi-hoa": "playwright test --project=chromium-lai-buu tests/test-scripts/23130111_LaiThiHoa",
+    "test:lai-thi-hoa": "playwright test --project=chromium-lai-buu test-scripts/23130111_LaiThiHoa",
     "test:doan-ngoc-anh": "playwright test --project=chromium-doan",
-    "test:tran-buu-loc": "playwright test --project=chromium-lai-buu tests/test-scripts/23130175_TranBuuLoc",
+    "test:tran-buu-loc": "playwright test --project=chromium-lai-buu test-scripts/23130175_TranBuuLoc",
     "test:dang-hoai-nam": "playwright test --project=chromium-dang",
     "test:nguyen-dinh-hieu": "playwright test --project=chromium-hieu",
     "report": "playwright show-report reports/playwright-report"
