@@ -15,6 +15,9 @@ export default defineConfig({
   retries: 0,
   outputDir: `${defects}/${process.env.RUN_ID}/results`,
   reporter: [
+    ['./test-scripts/23130197_DangHoaiNam/defect/assessment-reporter.ts', {
+      outputFile: defects + '/' + process.env.RUN_ID + '/assessment.json',
+    }],
     ['list'],
     ['html', { outputFolder: `${defects}/${process.env.RUN_ID}/html-report`, open: 'never' }],
     ['json', { outputFile: `${defects}/${process.env.RUN_ID}/results.json` }],
@@ -29,7 +32,7 @@ export default defineConfig({
     timezoneId: env.timezone,
     locale: 'en-US',
     screenshot: 'on',
-    video: { mode: 'on', size: { width: 1440, height: 1000 } },
+    video: process.env.DEFECT_VIDEO === 'false' ? 'off' : { mode: 'on', size: { width: 1440, height: 1000 } },
     trace: 'retain-on-failure',
   },
   projects: [

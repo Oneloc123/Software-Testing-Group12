@@ -9,14 +9,18 @@ test(caseTitle('CAN-V2-26', 'About hiển thị đúng ứng viên', { write: tr
     await expect(page).toHaveURL(new RegExp(`/candidate-view/${item.id}/`));
 });
 test(caseTitle('CAN-V2-27', 'History ghi nhận thay đổi đã lưu', { write: true }), async ({ data, candidatesPage: p, page }) => {
-    const item = await data.candidate({ mobile: '0901234567' });
+    const oldMobile = '0901234567';
+    const newMobile = '0988776655';
+    const item = await data.candidate({ mobile: oldMobile });
     await p.edit(item.email);
-    await p.candidateForm.locator('[name="mobile"]').fill('0988776655');
+    await p.candidateForm.locator('[name="mobile"]').fill(newMobile);
     await p.submit(p.candidateForm);
-    await p.details(item.email, 'History');
-    const target = await page.getByRole('button', { name: 'History', exact: true }).getAttribute('hx-target');
-    expect(target, 'History must have a discoverable content target').toMatch(/^#/);
-    await expect(page.locator(target!)).toContainText('0988776655');
+    const history = await p.openCandidateTab(item.id, 'History');
+    const change = history.locator('[data-history-entry]')
+        .filter({ has: page.getByText(oldMobile, { exact: true }) })
+        .filter({ has: page.getByText(newMobile, { exact: true }) });
+    await expect(change, 'The History entry must show both values for the same change').toBeVisible();
+    await expect(change.locator('.eah-old')).toHaveText(oldMobile);
 });
 test(caseTitle('CAN-V2-28', 'Cập nhật Mobile tồn tại sau reload', { write: true }), async ({ data, candidatesPage: p }) => {
     const item = await data.candidate({ mobile: '0901234567' });

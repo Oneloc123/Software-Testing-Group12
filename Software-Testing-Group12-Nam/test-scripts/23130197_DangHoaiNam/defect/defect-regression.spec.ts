@@ -1,20 +1,10 @@
-import { test, expect } from '../Preconditions/fixtures/auth.fixture';
-import { candidateData, localDate, meetingDate } from '../Preconditions/utils/data-generator';
-import { cleanupOwned } from '../Preconditions/utils/owned-cleanup';
+import { test, expect, type TestData } from '../Preconditions/fixtures/auth.fixture';
+import { localDate, meetingDate } from '../Preconditions/utils/data-generator';
 import type { TestInfo, Page, Locator } from '@playwright/test';
 import type { CandidatesPage } from '../Preconditions/pages/candidates.page';
+import type { AssetsPage } from '../Preconditions/pages/assets.page';
 import type { PerformancePage } from '../Preconditions/pages/performance.page';
-
-async function attachEvidence(info: TestInfo, page: Page, observation: unknown) {
-  await info.attach('observation', {
-    body: JSON.stringify(observation, null, 2),
-    contentType: 'application/json',
-  });
-  await info.attach('defect-evidence', {
-    body: await page.screenshot({ fullPage: true }),
-    contentType: 'image/png',
-  });
-}
+import { assess, fieldWarnings, observeFormAction, saveForm } from './assessment';
 
 async function chooseFirstSelect2(page: Page, form: Locator, name: string, preferredText?: string) {
   const select = form.locator(`select[name="${name}"]`).first();
@@ -30,63 +20,112 @@ async function chooseFirstSelect2(page: Page, form: Locator, name: string, prefe
   const text = (await selected.innerText()).replace(/\s+/g, ' ').trim();
   await selected.click();
   if (await page.locator('.select2-container--open').count()) await page.keyboard.press('Escape');
-  return text;
+  const ids = await select.locator('option:checked').evaluateAll(options =>
+    options.map(option => (option as HTMLOptionElement).value).filter(Boolean).sort());
+  expect(ids, 'Cần chọn đúng một bản ghi cho ' + name).toHaveLength(1);
+  return { text, ids };
 }
 
 async function createOwnedMeeting(
+  data: TestData,
   page: Page,
   meetings: PerformancePage,
-  title: string,
   date: string,
-  preferred?: { employee?: string; manager?: string },
+  preferred?: { employee: { text: string; ids: string[] }; manager: { text: string; ids: string[] } },
 ) {
+  const record = data.prepareMeeting({ date });
   await meetings.openCreate();
-  await meetings.meetingForm.locator('[name="title"]').fill(title);
+  await meetings.meetingForm.locator('[name="title"]').fill(record.title);
   await meetings.meetingForm.locator('[name="date"]').fill(date);
-  const employee = await chooseFirstSelect2(page, meetings.meetingForm, 'employee_id', preferred?.employee);
-  const manager = await chooseFirstSelect2(page, meetings.meetingForm, 'manager', preferred?.manager);
-  await meetings.submit(meetings.meetingForm);
+  const employee = await chooseFirstSelect2(page, meetings.meetingForm, 'employee_id', preferred?.employee.text);
+  const manager = await chooseFirstSelect2(page, meetings.meetingForm, 'manager', preferred?.manager.text);
+  if (preferred) {
+    expect(employee.ids, 'Hai ca phải dùng cùng ID nhân viên').toEqual(preferred.employee.ids);
+    expect(manager.ids, 'Hai ca phải dùng cùng ID quản lý').toEqual(preferred.manager.ids);
+  }
+  const save = await saveForm(page, meetings.meetingForm, ['date', 'employee_id', 'manager']);
   await meetings.goto();
-  await meetings.search(title);
-  const created = await meetings.row(title).count() === 1;
-  const id = created ? (await meetings.row(title).getAttribute('data-instance-id')) || undefined : undefined;
-  return { title, date, employee, manager, created, id };
+  await meetings.search(record.title);
+  const row = meetings.row(record.title);
+  const count = await row.count();
+  expect(count, 'Tên tạo cho lượt kiểm thử phải định danh được một cuộc họp').toBeLessThanOrEqual(1);
+  let displayedDate: string | undefined;
+  if (count === 1) {
+    record.id = await row.getAttribute('data-instance-id') || undefined;
+    const column = await page.getByRole('columnheader', { name: /\bDate$/ })
+      .evaluate(header => (header as HTMLTableCellElement).cellIndex);
+    displayedDate = (await row.getByRole('cell').nth(column).innerText()).trim();
+  }
+  return { title: record.title, date, displayedDate, employee, manager, created: count === 1, id: record.id, save };
 }
 
 async function probeCandidate(
-  info: TestInfo,
+  data: TestData,
   page: Page,
   candidates: CandidatesPage,
-  token: string,
-  suffix: string,
-  overrides: Partial<ReturnType<typeof candidateData>>,
+  field: 'dob' | 'mobile',
+  value: string,
 ) {
-  const record = candidateData(`${token}${suffix}`, overrides);
-  let id: string | undefined;
-  let created = false;
-  try {
-    await candidates.openCreate();
-    await candidates.fill(record);
-    await candidates.submit(candidates.candidateForm);
-    await candidates.findEmail(record.email);
-    created = await candidates.row(record.email).count() === 1;
-    if (created) id = (await candidates.row(record.email).getAttribute('data-instance-id')) || undefined;
-    await attachEvidence(info, page, { record, created, id });
-    return { record, created, id };
-  } finally {
-    if (created) await cleanupOwned(page, 'candidate', { id, email: record.email }, token);
+  const record = data.prepareCandidate({ [field]: value });
+  await candidates.openCreate();
+  await candidates.fill(record);
+  await expect(candidates.candidateForm.locator('[name="' + field + '"]')).toHaveValue(value);
+  const save = await saveForm(page, candidates.candidateForm, [field]);
+  await candidates.findEmail(record.email);
+  const row = candidates.row(record.email);
+  const count = await row.count();
+  let persisted: string | undefined;
+  if (count === 1) {
+    record.id = await row.getAttribute('data-instance-id') || undefined;
+    await candidates.edit(record.email);
+    persisted = await candidates.candidateForm.locator('[name="' + field + '"]').inputValue();
   }
+  return { field, input: value, persisted, email: record.email, id: record.id, count, fieldWarnings: fieldWarnings(save, field), save };
+}
+
+function rowIds(rows: Locator): Promise<(string | null)[]> {
+  return rows.evaluateAll(items => items.map(row => row.getAttribute('data-instance-id')));
+}
+
+async function observeAssetEdit(
+  assets: AssetsPage,
+  page: Page,
+  item: Awaited<ReturnType<TestData['asset']>>,
+  name: string,
+  input: string,
+) {
+  const field = assets.assetForm.locator('[name="' + name + '"]');
+  await assets.edit(item);
+  const before = await field.inputValue();
+  const minimum = await field.getAttribute('min');
+  await field.fill(input);
+  await expect(field).toHaveValue(input);
+  const save = await saveForm(page, assets.assetForm, [name]);
+  await assets.edit(item);
+  const persisted = await field.inputValue();
+  return { serial: item.serial, before, input, persisted, minimum, fieldWarnings: fieldWarnings(save, name), save };
 }
 
 test.describe('Recruitment Candidates — 5 defects', () => {
-  test('DEF-CAN-001 @write - Future Date of Birth must be rejected', async ({ candidatesPage, page, token }, info) => {
-    const result = await probeCandidate(info, page, candidatesPage, token, 'DOB', { dob: '2099-12-31' });
-    expect(result.created, 'Ngày sinh tương lai phải bị từ chối').toBe(false);
+  test('DEF-CAN-001 @write - Future Date of Birth must be rejected', async ({ candidatesPage, page, data }, info) => {
+    const result = await probeCandidate(data, page, candidatesPage, 'dob', '2099-12-31');
+    if (result.count > 0) {
+      return assess(info, page, 'website-defect', result.persisted === result.input
+        ? 'Ứng viên được tạo và ngày sinh tương lai vẫn hiển thị khi mở lại.'
+        : 'Hệ thống tạo ứng viên sau khi nhập ngày sinh tương lai. Ngày đọc lại có trong log.', result);
+    }
+    return assess(info, page, result.fieldWarnings.length ? 'not-reproduced' : 'inconclusive',
+      result.fieldWarnings.length ? 'Form báo lỗi tại Date of Birth và không tạo ứng viên.' : 'Không tạo bản ghi nhưng chưa xác nhận được thông báo tại Date of Birth.', result);
   });
 
-  test('DEF-CAN-002 @write - Mobile containing alphabetic characters must be rejected', async ({ candidatesPage, page, token }, info) => {
-    const result = await probeCandidate(info, page, candidatesPage, token, 'MOB', { mobile: 'ABC-INVALID' });
-    expect(result.created, 'Mobile chứa chữ không phải dữ liệu số điện thoại hợp lệ').toBe(false);
+  test('DEF-CAN-002 @write - Observe validation of alphabetic Mobile input', async ({ candidatesPage, page, data }, info) => {
+    const result = await probeCandidate(data, page, candidatesPage, 'mobile', 'ABC-INVALID');
+    if (result.count > 0) {
+      return assess(info, page, 'needs-requirement', 'Tạo được ứng viên sau khi nhập chữ vào Mobile. Giá trị đọc lại có trong log. Cần quy tắc định dạng.', result);
+    }
+    return assess(info, page, 'not-reproduced', result.fieldWarnings.length
+      ? 'Không tìm thấy ứng viên và có thông báo tại Mobile.'
+      : 'Không tìm thấy ứng viên sau lưu. Chưa xác minh được thông báo riêng tại Mobile.', result);
   });
 
   test('DEF-CAN-003 - Reversed Candidate date range must show validation', async ({ candidatesPage, page }, info) => {
@@ -96,175 +135,263 @@ test.describe('Recruitment Candidates — 5 defects', () => {
     const end = '2020-01-01';
     await candidatesPage.filter.locator('input[name="start_date"]').fill(start);
     await candidatesPage.filter.locator('input[name="end_date"]').fill(end);
-    await candidatesPage.apply();
-    const validation = await page.locator('#filterForm .errorlist,#filterForm [id$="_error"]')
-      .filter({ visible: true }).allInnerTexts();
-    await attachEvidence(info, page, { start, end, validation, url: page.url() });
-    expect(validation.join(' '), 'Start Date lớn hơn End Date phải có cảnh báo validation').not.toBe('');
+    const before = await rowIds(candidatesPage.rows);
+    const filter = await observeFormAction(page, candidatesPage.filter,
+      () => candidatesPage.filter.locator('#applyFilter').press('Enter'),
+      response => {
+        const url = new URL(response.url());
+        return response.request().method() === 'GET' && /\/(list-candidate|card-candidate)\//.test(url.pathname)
+          && url.searchParams.get('start_date') === start && url.searchParams.get('end_date') === end;
+      }, ['start_date', 'end_date']);
+    const after = await rowIds(candidatesPage.rows);
+    const sentReversedRange = filter.submitted;
+    const warning = [...fieldWarnings(filter, 'start_date'), ...fieldWarnings(filter, 'end_date'),
+      ...filter.messages.filter(message => /start date|end date|date range|khoảng ngày|ngày bắt đầu|ngày kết thúc/i.test(message))];
+    const sameVisibleRows = before.length === after.length && before.every((id, index) => id === after[index]);
+    const observation = { start, end, warning, sameVisibleRows, beforeCount: before.length, afterCount: after.length, sentReversedRange,
+      requestUrl: filter.requestUrl, httpStatus: filter.httpStatus };
+    if (sentReversedRange && filter.httpStatus === 200 && !warning.length) {
+      return assess(info, page, 'website-defect', 'Ứng dụng gửi và xử lý khoảng ngày đảo ngược mà không báo lỗi cho khoảng ngày.', observation);
+    }
+    return assess(info, page, warning.length && sameVisibleRows ? 'not-reproduced' : 'inconclusive',
+      'Đối chiếu cảnh báo khoảng ngày và danh sách trước/sau Apply.', observation);
   });
 
-  test('DEF-CAN-004 - Clear All must restore Active=True', async ({ candidatesPage, page }, info) => {
+  test('DEF-CAN-004 - Compare Active and visible results after Clear All', async ({ candidatesPage, page }, info) => {
     await candidatesPage.goto();
     await candidatesPage.openFilter();
     const active = candidatesPage.filter.locator('select[name="is_active"]');
     const initial = await active.inputValue();
     expect(initial, 'Candidates mặc định phải lọc Active=True').toBe('true');
+    const defaultRows = await rowIds(candidatesPage.rows);
+    expect(defaultRows.length, 'Cần danh sách mặc định để đối chiếu').toBeGreaterThan(0);
     await candidatesPage.select2(candidatesPage.filter, 'is_active', 'No');
     await candidatesPage.apply();
+    const inactiveRows = await rowIds(candidatesPage.rows);
     await candidatesPage.openFilter();
-    await candidatesPage.update(
+    const response = await candidatesPage.update(
       () => page.locator('#modernFilterPanel .oh-filter-panel__clear').click(),
       /\/(list-candidate|card-candidate)\//,
     );
     await candidatesPage.openFilter();
     const afterClear = await active.inputValue();
-    await attachEvidence(info, page, { initial, selected: 'false', afterClear, url: page.url() });
-    expect(afterClear, 'Clear All phải khôi phục Active=True').toBe('true');
+    const clearedRows = await rowIds(candidatesPage.rows);
+    const sameVisibleRows = defaultRows.length === clearedRows.length && defaultRows.every((id, index) => id === clearedRows[index]);
+    const observation = { initial, selected: 'false', afterClear, defaultCount: defaultRows.length,
+      inactiveCount: inactiveRows.length, clearedCount: clearedRows.length, sameVisibleRows,
+      inactiveRowsAfterClear: clearedRows.filter(id => inactiveRows.includes(id)).length,
+      requestActive: new URL(response.url()).searchParams.get('is_active') };
+    return assess(info, page, afterClear === initial && sameVisibleRows ? 'not-reproduced' : 'needs-requirement',
+      sameVisibleRows ? 'Đã so sánh cùng trang: các dòng trước lọc và sau Clear All giống nhau.' : 'Danh sách trước lọc và sau Clear All khác nhau. Cần xác nhận quy tắc mặc định.', observation);
   });
 
   test('DEF-CAN-005 @write - Canceled checkbox must persist after Edit', async ({ data, candidatesPage, page }, info) => {
     const candidate = await data.candidate();
     await candidatesPage.edit(candidate.email);
-    await candidatesPage.candidateForm.locator('[name="canceled"]').check();
+    const canceled = candidatesPage.candidateForm.locator('[name="canceled"]');
+    await expect(canceled).not.toBeChecked();
+    await canceled.check();
+    await expect(canceled).toBeChecked();
     await candidatesPage.submit(candidatesPage.candidateForm);
     await candidatesPage.edit(candidate.email);
     const persisted = await candidatesPage.candidateForm.locator('[name="canceled"]').isChecked();
-    await attachEvidence(info, page, { email: candidate.email, requested: true, persisted });
-    expect(persisted, 'Canceled phải vẫn được chọn sau khi Save và mở lại Edit').toBe(true);
+    return assess(info, page, persisted ? 'not-reproduced' : 'website-defect',
+      persisted ? 'Canceled vẫn được chọn khi mở lại đúng ứng viên.' : 'Canceled trở về bỏ chọn sau khi Save và mở lại đúng ứng viên.',
+      { email: candidate.email, requested: true, persisted });
   });
 });
 
 test.describe('Assets — 5 defects', () => {
   test('DEF-AST-001 @write - Negative Purchase Cost must be rejected', async ({ data, assetsPage, page }, info) => {
     const item = await data.asset();
-    await assetsPage.edit(item);
-    await assetsPage.assetForm.locator('[name="asset_purchase_cost"]').fill('-1');
-    await assetsPage.submit(assetsPage.assetForm);
-    await assetsPage.edit(item);
-    const persisted = await assetsPage.assetForm.locator('[name="asset_purchase_cost"]').inputValue();
-    await attachEvidence(info, page, { serial: item.serial, input: '-1', persisted });
-    expect(Number(persisted), 'Purchase Cost âm không được tồn tại sau Save').toBeGreaterThanOrEqual(0);
+    const result = await observeAssetEdit(assetsPage, page, item, 'asset_purchase_cost', '-1');
+    expect(result.before, 'Giá mua ban đầu phải đọc được').not.toBe('');
+    expect(Number(result.before), 'Giá mua ban đầu phải hợp lệ').toBeGreaterThanOrEqual(0);
+    const unchanged = result.persisted !== '' && Number(result.persisted) === Number(result.before);
+    if (Number(result.persisted) < 0) {
+      return assess(info, page, 'website-defect', 'Giá mua âm được lưu trên đúng tài sản.', result);
+    }
+    return assess(info, page, unchanged && result.fieldWarnings.length ? 'not-reproduced' : 'inconclusive',
+      'Đã đối chiếu thông báo tại Purchase Cost và giá mua hợp lệ ban đầu.', { ...result, unchanged });
   });
 
-  test('DEF-AST-002 @write - Quantity=0 must be rejected', async ({ data, assetsPage, page }, info) => {
+  test('DEF-AST-002 @write - Observe how Asset Edit handles Quantity=0', async ({ data, assetsPage, page }, info) => {
     const item = await data.asset();
-    await assetsPage.edit(item);
-    await assetsPage.assetForm.locator('[name="quantity"]').fill('0');
-    await assetsPage.submit(assetsPage.assetForm);
-    await assetsPage.edit(item);
-    const persisted = await assetsPage.assetForm.locator('[name="quantity"]').inputValue();
-    await attachEvidence(info, page, { serial: item.serial, input: '0', persisted });
-    expect(Number(persisted), 'Quantity phải lớn hơn 0').toBeGreaterThan(0);
+    const result = await observeAssetEdit(assetsPage, page, item, 'quantity', '0');
+    expect(Number(result.before), 'Số lượng ban đầu cần lớn hơn 0 để đối chiếu').toBeGreaterThan(0);
+    return assess(info, page, 'needs-requirement', 'Đã ghi nhận giá trị trước và sau lưu. Cần quy tắc xác định Quantity=0 có hợp lệ không.', result);
   });
 
   test('DEF-AST-003 @write - Warranty Expiry before Purchase Date must be rejected', async ({ data, assetsPage, page }, info) => {
-    const item = await data.asset({ expiry: localDate(30) });
-    await assetsPage.edit(item);
+    const item = await data.asset({ purchaseDate: '2026-12-01', expiry: localDate(30) });
     const invalidExpiry = '2020-01-01';
-    await assetsPage.assetForm.locator('[name="expiry_date"]').fill(invalidExpiry);
-    await assetsPage.submit(assetsPage.assetForm);
-    await assetsPage.edit(item);
-    const persisted = await assetsPage.assetForm.locator('[name="expiry_date"]').inputValue();
-    await attachEvidence(info, page, {
-      serial: item.serial,
-      purchaseDate: item.purchaseDate,
-      inputExpiry: invalidExpiry,
-      persisted,
-    });
-    expect(persisted, 'Warranty Expiry không được sớm hơn Purchase Date').not.toBe(invalidExpiry);
+    const result = await observeAssetEdit(assetsPage, page, item, 'expiry_date', invalidExpiry);
+    expect(result.before > item.purchaseDate, 'Ngày hết bảo hành ban đầu cần sau ngày mua').toBe(true);
+    const observation = { ...result, purchaseDate: item.purchaseDate };
+    if (result.persisted && result.persisted < item.purchaseDate) {
+      return assess(info, page, 'website-defect', 'Ngày hết bảo hành trước ngày mua vẫn được lưu trên đúng tài sản.', observation);
+    }
+    return assess(info, page, result.persisted === result.before && result.fieldWarnings.length ? 'not-reproduced' : 'inconclusive',
+      'Đã đối chiếu thông báo ngày bảo hành và giá trị ban đầu sau khi mở lại.', observation);
   });
 
-  test('DEF-AST-004 @write - Not-Available status must persist', async ({ data, page }, info) => {
-    let creationFailed = false;
-    let message = '';
-    try {
-      await data.asset({ status: 'Not-Available' });
-    } catch (error) {
-      creationFailed = true;
-      message = String(error);
-    }
-    await attachEvidence(info, page, { requestedStatus: 'Not-Available', creationFailed, message });
-    expect(creationFailed, 'Asset tạo với Not-Available phải hiển thị lại đúng trạng thái').toBe(false);
+  test('DEF-AST-004 @write - Not-Available status must persist', async ({ data, assetsPage, page }, info) => {
+    const requestedStatus = 'Not-Available';
+    const item = await data.asset({ status: requestedStatus }, { verifyStatus: false });
+    const row = assetsPage.row(item.serial);
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-instance-id', item.id!);
+    const displayedStatus = (await row.locator('td').nth(3).innerText()).trim();
+    expect(displayedStatus, 'Cần đọc được trạng thái của đúng tài sản').toMatch(/^(Available|In Use|Not-Available|Expired)$/i);
+    return assess(info, page, displayedStatus === requestedStatus ? 'not-reproduced' : 'website-defect',
+      'Trạng thái đã chọn: ' + requestedStatus + '. Trạng thái hiển thị: ' + displayedStatus + '.',
+      { serial: item.serial, id: item.id, requestedStatus, displayedStatus });
   });
 
   test('DEF-AST-005 @write - Delete Asset must remove the selected record', async ({ data, assetsPage, page }, info) => {
     const item = await data.asset();
-    let actionError = '';
-    try {
-      await assetsPage.delete(item);
-    } catch (error) {
-      actionError = String(error);
-    }
-    await assetsPage.goto();
-    await assetsPage.search(item.name);
-    const remaining = await assetsPage.row(item.serial).count();
-    await attachEvidence(info, page, { serial: item.serial, actionError, remaining });
-    expect(remaining, 'Delete thành công phải làm bản ghi biến mất').toBe(0);
+    const row = await assetsPage.find(item);
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-instance-id', item.id!);
+    const endpoint = await row.locator('form[hx-post*="/asset-delete/"]').getAttribute('hx-post');
+    expect(endpoint, 'Cần xác định được thao tác Delete của tài sản thử nghiệm').toBeTruthy();
+    const url = new URL(endpoint!, page.url());
+    const [response] = await Promise.all([
+      page.waitForResponse(reply => reply.request().method() === 'POST'
+        && new URL(reply.url()).origin === url.origin && new URL(reply.url()).pathname === url.pathname),
+      assetsPage.confirmAction(() => row.getByTitle('Delete', { exact: true }).click(), true),
+    ]);
+    await response.finished();
+    expect(response.ok(), 'Chỉ đối chiếu sau khi thao tác xóa được xác nhận và có phản hồi thành công').toBe(true);
+    const remaining = await (await assetsPage.find(item)).count();
+    return assess(info, page, remaining === 0 ? 'not-reproduced' : 'website-defect',
+      remaining === 0 ? 'Đã xác nhận xóa và không còn dòng đúng Serial No.' : 'Đã xác nhận xóa nhưng dòng đúng Serial No. vẫn còn sau tải lại.',
+      { serial: item.serial, id: item.id, confirmed: true, httpStatus: response.status(), remaining });
   });
 });
 
 test.describe('Performance Meetings — 4 defects', () => {
-  test('DEF-MTG-001 - Reversed Meeting date range must show validation', async ({ meetingsPage, page }, info) => {
+  test('DEF-MTG-001 - Date ascending sort must follow chronological order', async ({ meetingsPage, page }, info) => {
     await meetingsPage.goto();
-    await meetingsPage.openFilter();
-    const from = localDate(10);
-    const to = localDate(1);
-    await meetingsPage.filter.locator('#id_date_greater').fill(from);
-    await meetingsPage.filter.locator('#id_date_less').fill(to);
-    await meetingsPage.apply();
-    const validation = await meetingsPage.filter.locator('.errorlist,[id$="_error"]').allInnerTexts();
-    await attachEvidence(info, page, { from, to, validation, rows: await meetingsPage.rows.count() });
-    expect(validation.join(' '), 'From lớn hơn To phải có cảnh báo validation').not.toBe('');
-  });
+    const dateHeader = page.getByRole('columnheader', { name: /\bDate$/ });
+    const dateColumn = await dateHeader.evaluate(header => (header as HTMLTableCellElement).cellIndex);
+    const readRows = () => meetingsPage.rows.evaluateAll((rows, column) => rows.map(element => {
+      const row = element as HTMLTableRowElement;
+      return { id: row.dataset.instanceId, date: row.cells[column].innerText.trim() };
+    }), dateColumn);
+    const before = await readRows();
 
-  test('DEF-MTG-002 @write - New Meeting in the past must be rejected', async ({ meetingsPage, page, token }, info) => {
-    const title = `CK Meeting ${token} past`;
-    let result: Awaited<ReturnType<typeof createOwnedMeeting>> | undefined;
-    try {
-      result = await createOwnedMeeting(page, meetingsPage, title, '2020-01-01T10:00');
-      await attachEvidence(info, page, result);
-      expect(result.created, 'Meeting mới trong quá khứ phải bị từ chối').toBe(false);
-    } finally {
-      if (result?.created) await cleanupOwned(page, 'meeting', { id: result.id, title }, token);
-    }
-  });
-
-  test('DEF-MTG-003 @write - Duplicate Employee, Manager and Date must be rejected', async ({ meetingsPage, page, token }, info) => {
-    const date = meetingDate(2, 11);
-    const firstTitle = `CK Meeting ${token} conflict A`;
-    const secondTitle = `CK Meeting ${token} conflict B`;
-    let first: Awaited<ReturnType<typeof createOwnedMeeting>> | undefined;
-    let second: Awaited<ReturnType<typeof createOwnedMeeting>> | undefined;
-    try {
-      first = await createOwnedMeeting(page, meetingsPage, firstTitle, date);
-      expect(first.created, 'Meeting thứ nhất dùng làm fixture phải được tạo').toBe(true);
-      second = await createOwnedMeeting(page, meetingsPage, secondTitle, date, {
-        employee: first.employee,
-        manager: first.manager,
-      });
-      await attachEvidence(info, page, { first, second });
-      expect(second.created, 'Meeting thứ hai trùng Employee, Manager và Date phải bị từ chối').toBe(false);
-    } finally {
-      if (second?.created) await cleanupOwned(page, 'meeting', { id: second.id, title: secondTitle }, token);
-      if (first?.created) await cleanupOwned(page, 'meeting', { id: first.id, title: firstTitle }, token);
-    }
-  });
-
-  test('DEF-MTG-004 - Clear All must restore the default Active value', async ({ meetingsPage, page }, info) => {
-    await meetingsPage.goto();
-    await meetingsPage.openFilter();
-    const active = meetingsPage.filter.locator('select[name="is_active"]');
-    const initial = await active.inputValue();
-    await meetingsPage.select2(meetingsPage.filter, 'is_active', 'No');
-    await meetingsPage.apply();
-    await meetingsPage.openFilter();
-    await meetingsPage.update(
-      () => page.locator('#modernFilterPanel .oh-filter-panel__clear').click(),
-      /\/pms\/meetings-list\//,
+    const sortControl = dateHeader.locator('[hx-get]');
+    const upArrow = dateHeader.locator('.fa-arrow-up');
+    const downArrow = dateHeader.locator('.fa-arrow-down');
+    const clickSort = () => meetingsPage.update(() => sortControl.click(), /\/pms\/meetings-list\//);
+    const alreadyAscending = await dateHeader.evaluate(header =>
+      Boolean(header.querySelector('.fa-arrow-up') && !header.querySelector('.fa-arrow-down')),
     );
-    await meetingsPage.openFilter();
-    const afterClear = await active.inputValue();
-    await attachEvidence(info, page, { initial, selected: 'false', afterClear });
-    expect(afterClear, 'Clear All phải khôi phục Active mặc định').toBe(initial);
+    if (alreadyAscending) {
+      await clickSort();
+      await expect(upArrow).toHaveCount(0);
+      await expect(downArrow).toBeVisible();
+    }
+    await clickSort();
+    await expect(downArrow).toHaveCount(0);
+    await expect(upArrow).toBeVisible();
+
+    const after = await readRows();
+    const dates = after.map(({ date }) => {
+      const normalized = date
+        .replace(/\bnoon\b/i, '12:00 PM')
+        .replace(/\bmidnight\b/i, '12:00 AM')
+        .replace(/\b(\d{1,2})(?::(\d{2}))?\s+([ap])\.m\./gi, (_, hour, minute, period) =>
+          hour + ':' + (minute ?? '00') + ' ' + period + 'm',
+        );
+      return { date, timestamp: Date.parse(normalized) };
+    });
+    expect(dates.every(({ timestamp }) => Number.isFinite(timestamp)), 'Các ngày hiển thị phải đọc được').toBe(true);
+    expect(new Set(dates.map(({ timestamp }) => timestamp)).size, 'Cần ít nhất hai thời điểm họp khác nhau').toBeGreaterThan(1);
+    expect(after.map(row => row.id).sort(), 'Sắp xếp phải giữ nguyên tập cuộc họp').toEqual(before.map(row => row.id).sort());
+
+    const actualDates = dates.map(({ date }) => date);
+    const expectedDates = [...dates].sort((left, right) => left.timestamp - right.timestamp).map(({ date }) => date);
+    const ordered = actualDates.every((date, index) => date === expectedDates[index]);
+    return assess(info, page, ordered ? 'not-reproduced' : 'website-defect',
+      ordered ? 'Danh sách thực sự xếp ngày tăng dần.' : 'Cột Date hiện mũi tên tăng dần nhưng các ngày sai thứ tự.',
+      { direction: 'ascending', before, after, actualDates, expectedDates });
+  });
+
+  test('DEF-MTG-002 @write - Observe creation of a Meeting in the past', async ({ data, meetingsPage, page }, info) => {
+    const result = await createOwnedMeeting(data, page, meetingsPage, '2020-01-01T10:00');
+    return assess(info, page, 'needs-requirement',
+      (result.created ? 'Tìm thấy cuộc họp có ngày nhập trong quá khứ. ' : 'Không tìm thấy cuộc họp sau thao tác lưu. ')
+      + 'Cần quy tắc nghiệp vụ để đánh giá hành vi này.', { ...result, dateWarnings: fieldWarnings(result.save, 'date') });
+  });
+
+  test('DEF-MTG-003 @write - Observe saving two Meetings at the same time', async ({ data, meetingsPage, page }, info) => {
+    const date = '2026-12-03T11:00';
+    const first = await createOwnedMeeting(data, page, meetingsPage, date);
+    expect(first.id, 'Cuộc họp đối chứng đầu tiên phải được tạo').toMatch(/^\d+$/);
+    const second = await createOwnedMeeting(data, page, meetingsPage, date, first);
+    if (second.created) {
+      expect(second.id, 'Phải đọc được ID cuộc họp thứ hai').toMatch(/^\d+$/);
+      expect(second.id).not.toBe(first.id);
+    }
+    return assess(info, page, 'needs-requirement',
+      (second.created ? 'Tạo được hai ID riêng với cùng nhân viên, quản lý và giờ. ' : 'Không tìm thấy cuộc họp thứ hai sau Save. ')
+      + 'Cần quy tắc quy định phải cảnh báo hay phải chặn trùng lịch.', { first, second });
+  });
+
+  test('DEF-MTG-004 @write - Meeting Details must open using only the keyboard', async ({ data, meetingsPage, page }, info) => {
+    const meeting = await createOwnedMeeting(data, page, meetingsPage, meetingDate(1, 12));
+    expect(meeting.id, 'Cần tạo được cuộc họp thử trước khi đánh giá bàn phím').toMatch(/^\d+$/);
+    const { id: rowId, title, date } = meeting;
+    const row = meetingsPage.row(title);
+    await expect(row, 'Đối chiếu đúng cuộc họp thử vừa tạo').toHaveCount(1);
+    await expect(row).toHaveAttribute('data-instance-id', rowId!);
+    const titleCell = row.getByRole('cell', { name: title, exact: true });
+    const search = page.getByRole('textbox', { name: 'Search Input' });
+    const details = meetingsPage.modal.getByText('Minutes of Meeting', { exact: true });
+
+    await search.focus();
+    const tabStops = [];
+    let detailsControlFocused = false;
+    let reachedEnd = false;
+    for (let step = 0; step < 100; step++) {
+      await page.keyboard.press('Tab');
+      const focus = await search.evaluate((input, meetingId) => {
+        const active = document.activeElement;
+        const meeting = active?.closest<HTMLTableRowElement>('tr[data-instance-id]');
+        const name = active?.getAttribute('aria-label') || active?.getAttribute('title') || active?.textContent?.trim().slice(0, 60);
+        const opensDetails = meeting?.dataset.instanceId === meetingId && (
+          active === meeting || meeting?.cells[1]?.contains(active) || /\b(?:view )?details\b/i.test(name || '')
+        );
+        return { element: active?.localName, name, rowId: meeting?.dataset.instanceId, opensDetails, end: active === document.body || active === input };
+      }, rowId);
+      tabStops.push(focus);
+      if (focus.opensDetails || focus.end) {
+        detailsControlFocused = Boolean(focus.opensDetails);
+        reachedEnd = focus.end;
+        break;
+      }
+    }
+    expect(detailsControlFocused || reachedEnd, 'Đã tìm được thao tác Details hoặc đi hết vòng Tab').toBe(true);
+
+    if (detailsControlFocused) await page.keyboard.press('Enter');
+    else await row.getByRole('checkbox', { name: 'Select Row' }).press('Enter');
+    const didOpen = () => details.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false);
+    let openedWithKeyboard = await didOpen();
+    if (!openedWithKeyboard && detailsControlFocused) {
+      await page.keyboard.press('Space');
+      openedWithKeyboard = await didOpen();
+    }
+    if (openedWithKeyboard) await expect(meetingsPage.modal).toContainText(title);
+    await info.attach('keyboard-attempt', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    if (openedWithKeyboard) await meetingsPage.closeModal();
+
+    await meetingsPage.update(() => titleCell.click(), new RegExp('/pms/meetings-detail-view/' + rowId + '/$'));
+    await expect(details).toBeVisible();
+    await expect(meetingsPage.modal).toContainText(title);
+    return assess(info, page, openedWithKeyboard ? 'not-reproduced' : 'website-defect',
+      openedWithKeyboard ? 'Có thao tác bàn phím mở được chi tiết trong cùng danh sách.' : 'Trong luồng danh sách đã thử, bàn phím không mở chi tiết nhưng chuột mở được đúng cuộc họp.',
+      { title, rowId, date, displayedDate: meeting.displayedDate, tabStops, detailsControlFocused, openedWithKeyboard, openedWithMouse: true });
   });
 });

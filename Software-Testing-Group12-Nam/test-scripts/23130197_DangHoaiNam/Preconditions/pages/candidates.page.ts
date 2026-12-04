@@ -6,7 +6,7 @@ import { testFile, saveDownload } from '../utils/file-utils';
 
 export class CandidatesPage extends BasePage {
   get rows(): Locator { return this.page.locator('#listContainer tr[data-instance-id]').filter({ visible: true }); }
-  get candidateForm(): Locator { return this.page.locator('form').filter({ has: this.page.locator('input[name="name"]') }).first(); }
+  get candidateForm(): Locator { return this.page.locator('form').filter({ has: this.page.locator('input[name="name"]:visible') }).first(); }
   row(email: string): Locator { return this.rows.filter({ hasText: email }); }
   async goto(): Promise<void> {
     await this.open(URLS.candidates, '#filterForm');
@@ -19,15 +19,16 @@ export class CandidatesPage extends BasePage {
     await this.listReady(this.rows);
   }
   async search(value: string): Promise<void> {
-    await this.update(async () => {
-      const search = this.filter.locator('input[name="search"]').first();
-      await search.fill(value); await search.press('Enter');
-    }, /\/(list-candidate|card-candidate)\//);
+    await this.searchText(value, /\/(list-candidate|card-candidate)\//);
   }
   async findEmail(email: string): Promise<void> {
     await this.goto(); await this.openFilter();
-    await this.filter.locator('input[name="email"]').fill(email);
-    await this.apply();
+    const field = this.filter.locator('input[name="email"]');
+    // The filter can already refresh on field changes and close the Apply panel.
+    await this.update(async () => {
+      await field.fill(email);
+      await field.press('Enter');
+    }, /\/(list-candidate|card-candidate)\//, params => params.get('email') === email);
   }
   async openCreate(): Promise<void> { await this.open(URLS.candidateCreate, '#id_name'); }
   async fill(data: CandidateData): Promise<void> {
@@ -73,13 +74,38 @@ export class CandidatesPage extends BasePage {
   async edit(email: string): Promise<void> {
     await this.findEmail(email);
     await this.row(email).getByTitle('Edit', { exact: true }).click();
-    await expect(this.candidateForm.locator('[name="name"]')).toBeVisible();
+    await expect(this.candidateForm.locator('[name="email"]')).toHaveValue(email);
   }
   async details(email: string, tab = 'About'): Promise<void> {
     await this.findEmail(email);
     await this.row(email).locator('td').nth(1).click();
     await this.page.getByRole('button', { name: tab, exact: true }).click();
     if (tab === 'About') await expect(this.page.getByRole('heading', { name: 'Recruitment Information', exact: true })).toBeVisible();
+  }
+  async openListedDetails(id: string, email: string): Promise<void> {
+    expect(id, 'The listed candidate must expose an ID').toMatch(/^\d+$/);
+    await this.open(`/recruitment/candidate-view/${id}/`, 'button[hx-get*="candidateprofileview-"]');
+    const heading = this.page.getByRole('heading', { name: 'Recruitment Information', exact: true });
+    if (!await heading.isVisible()) await this.page.getByRole('button', { name: 'About', exact: true }).click();
+    await expect(heading).toBeVisible();
+    await expect(this.page.getByText(email, { exact: true })).toBeVisible();
+  }
+  async openCandidateTab(id: string | undefined, tab: 'About' | 'History'): Promise<Locator> {
+    expect(id, 'The candidate must have a persisted ID').toMatch(/^\d+$/);
+    const endpoint = `/hzp-tab/candidateprofileview-${tab}/${id}/`;
+    const buttonSelector = `button[hx-get="${endpoint}"]`;
+    await this.open(`/recruitment/candidate-view/${id}/`, buttonSelector);
+
+    const button = this.page.locator(buttonSelector).filter({ visible: true });
+    const target = await button.getAttribute('hx-target');
+    expect(target, 'The candidate tab must expose its HTMX target').toMatch(/^#[\w-]+$/);
+    const panel = this.page.locator(target!);
+    // Horilla restores the last-used tab asynchronously. Let it finish before changing tabs.
+    await expect(panel.locator(':scope > *').first(), 'The initial candidate tab must load').toBeAttached();
+    await this.page.waitForFunction(() => !document.querySelector('.htmx-request:not([type="hidden"])'));
+    await this.update(() => button.click(), new RegExp(`^${endpoint}$`));
+    await expect(button).toHaveClass(/\bactive\b/);
+    return panel;
   }
   async apply(): Promise<void> { await this.openFilter(); await this.update(() => this.filter.locator('#applyFilter').click(), /\/(list-candidate|card-candidate)\//); }
   async delete(email: string, accept = true): Promise<void> {

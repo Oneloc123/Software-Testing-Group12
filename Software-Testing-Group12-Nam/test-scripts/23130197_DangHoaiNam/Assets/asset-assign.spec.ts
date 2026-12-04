@@ -1,4 +1,25 @@
 import { caseTitle, test, expect } from '../Preconditions/utils/test-case';
+import type { AssetRecord } from '../Preconditions/fixtures/auth.fixture';
+import type { AssetsPage } from '../Preconditions/pages/assets.page';
+import { fieldWarnings, saveForm } from '../Preconditions/utils/form-observation';
+
+async function verifyRejectedAllocation(p: AssetsPage, item: AssetRecord, field: 'assigned_to_employee_id' | 'assign_images') {
+    item.allocated = true;
+    const saved = await saveForm(p.page, p.allocationForm, [field]);
+    const warnings = fieldWarnings(saved, field);
+    const row = await p.find(item);
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-instance-id', item.id!);
+    const status = (await row.locator('td').nth(3).innerText()).trim();
+    if (status === 'Available' && warnings.length) item.allocated = false;
+    const info = test.info();
+    await info.attach('allocation-validation-observation', { contentType: 'application/json',
+        body: JSON.stringify({ serial: item.serial, field, warnings, status, saved }, null, 2) });
+    if (status === 'In Use') info.annotations.push({ type: 'website-defect',
+        description: `Horilla đã cấp phát tài sản dù thiếu ${field === 'assign_images' ? 'ảnh bàn giao' : 'người nhận'}. Đúng Serial No. chuyển sang In Use.` });
+    expect(status, 'An invalid allocation must leave the owned asset available').toBe('Available');
+    expect(warnings, `Missing ${field} must show its own validation message`).not.toHaveLength(0);
+}
 test(caseTitle('AST-V2-28', 'Cấp phát tài sản có ảnh bàn giao', { write: true }), async ({ data, assetsPage: p }) => {
     const item = await data.allocation();
     await expect(p.row(item.serial)).toContainText('Daniel Nguyen');
@@ -9,17 +30,13 @@ test(caseTitle('AST-V2-29', 'Allocation thiếu Assigned To', { write: true }), 
     const item = await data.asset();
     await p.openAllocate();
     await p.fillAllocation(item, '', true);
-    item.allocated = true; // Cleanup also covers an unexpected successful negative submission.
-    await p.submit(p.allocationForm);
-    await p.fieldError('assigned_to_employee_id', p.allocationForm);
+    await verifyRejectedAllocation(p, item, 'assigned_to_employee_id');
 });
 test(caseTitle('AST-V2-30', 'Allocation thiếu ảnh bàn giao', { write: true }), async ({ data, assetsPage: p }) => {
     const item = await data.asset();
     await p.openAllocate();
     await p.fillAllocation(item, 'Daniel Nguyen (NTI0002)', false);
-    item.allocated = true;
-    await p.submit(p.allocationForm);
-    await p.fieldError('assign_images', p.allocationForm);
+    await verifyRejectedAllocation(p, item, 'assign_images');
 });
 test(caseTitle('AST-V2-31', 'Tài sản In Use không thể cấp phát lại', { write: true }), async ({ data, assetsPage: p }) => {
     const assigned = await data.allocation();

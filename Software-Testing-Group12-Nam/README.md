@@ -35,6 +35,8 @@ npm run test:list
 ## Kết quả của lần chạy mới
 
 - Báo cáo HTML theo lượt nằm trong `reports/playwright-report/<RUN_ID>/`. JSON, trace và video theo lượt nằm trong `reports/test-results/<RUN_ID>/`.
+- Với bộ 105 ca, `reports/test-results/<RUN_ID>/assessment.json` ghi kết quả từng ca. `website-defect` có sai lệch đã quan sát, `blocked-by-website-defect` ghi lỗi đã xác nhận làm hỏng tiền điều kiện, `script-or-environment` ghi lỗi thực thi, `cleanup-failure` ghi lỗi dọn dữ liệu và `needs-review` ghi kết quả cần đối chiếu thêm.
 - Ảnh theo từng ca nằm trong `screenshots/runs/<RUN_ID>/`, log nằm trong `reports/evidence/runs/<RUN_ID>/`.
 - Các công cụ gom nhiều lượt và lập báo cáo tổng hợp được lưu trong `Tai_lieu_bao_cao/Luu_tru/Group12_tools/`. Khi cần dùng lại, đưa các tệp về `test-scripts/23130197_DangHoaiNam/Preconditions/tools/` rồi chạy lần lượt `collect-videos.cjs`, `collect-execution-evidence.cjs` và `build-execution-report.cjs` bằng Node.js. `npm run report` mở báo cáo của một lượt chạy.
 - `npm run test:defects` dùng [defect.playwright.config.ts](defect.playwright.config.ts) để chạy 14 ca kiểm tra lại lỗi trong [defect/](test-scripts/23130197_DangHoaiNam/defect/). Kết quả riêng nằm trong `reports/assignment9-evidence/`.
+- Trong mỗi lượt chạy defect, xem `assessment.json` để phân biệt `website-defect` (quan sát đúng sai lệch), `not-reproduced` (chưa tái hiện), `needs-requirement` (thiếu quy tắc), `inconclusive` (thiếu bằng chứng), `script-or-environment` (không đến bước đánh giá) và `not-run`. `results.json` và báo cáo HTML giữ chi tiết lỗi, log quan sát và ảnh. Nếu thiếu FFmpeg, có thể đặt `DEFECT_VIDEO=false` để chỉ thu log và ảnh.
