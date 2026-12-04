@@ -5,13 +5,23 @@ export class BasePage {
 
   get modal(): Locator { return this.page.locator('.oh-modal--show').filter({ visible: true }).last(); }
   get form(): Locator { return this.page.locator('form').filter({ has: this.page.locator('button[type="submit"]') }).filter({ visible: true }).filter({ hasNot: this.page.locator('#filterForm') }).first(); }
-  get filter(): Locator { return this.page.locator('#filterForm'); }
+  get filter(): Locator { return this.page.locator('#filterForm').filter({ visible: true }).first(); }
   get empty(): Locator { return this.page.getByText(/No filtered records found|No records available/i).first(); }
 
   async open(route: string, ready: string): Promise<void> {
-    const response = await this.page.goto(route, { waitUntil: 'domcontentloaded' });
-    expect(response?.status(), `GET ${route}`).toBe(200);
-    await expect(this.page.locator(ready).first()).toBeVisible();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await this.page.goto(route, { waitUntil: 'domcontentloaded' });
+        expect(response?.status(), `GET ${route}`).toBe(200);
+        await this.page.locator(ready).filter({ visible: true }).first()
+          .waitFor({ state: 'visible', timeout: attempt === 0 ? 10_000 : 20_000 });
+        return;
+      } catch (error) {
+        const recoverable = error instanceof Error && (error.name === 'TimeoutError'
+          || /net::ERR_ABORTED|is interrupted by another navigation/i.test(error.message));
+        if (!recoverable || attempt !== 0 || this.page.isClosed()) throw error;
+      }
+    }
   }
 
   async listReady(rows: Locator): Promise<void> {
@@ -19,8 +29,12 @@ export class BasePage {
     await this.page.waitForFunction(() => !document.querySelector('.htmx-request:not([type="hidden"])'));
   }
 
-  async update(action: () => Promise<unknown>, pattern: RegExp): Promise<Response> {
-    const responsePromise = this.page.waitForResponse(r => pattern.test(new URL(r.url()).pathname) && r.request().method() === 'GET')
+  async update(action: () => Promise<unknown>, pattern: RegExp, matchesQuery?: (params: URLSearchParams) => boolean): Promise<Response> {
+    const responsePromise = this.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && pattern.test(url.pathname)
+        && (!matchesQuery || matchesQuery(url.searchParams));
+    })
       .then(response => ({ response, error: undefined })).catch((error: Error) => ({ response: undefined, error }));
     await action();
     const outcome = await responsePromise;
@@ -30,6 +44,15 @@ export class BasePage {
     await response.finished();
     await this.page.waitForFunction(() => !document.querySelector('.htmx-request:not([type="hidden"])'));
     return response;
+  }
+
+  protected async searchText(value: string, pattern: RegExp): Promise<void> {
+    const search = this.filter.locator('input[name="search"]').first();
+    await this.update(async () => {
+      await search.fill(value);
+      // The search reacts to keyup. Enter would also submit immediately and queue a duplicate refresh.
+      await search.press('End');
+    }, pattern, params => params.get('search') === value);
   }
 
   async submit(form: Locator): Promise<Response> {
@@ -52,15 +75,15 @@ export class BasePage {
   }
 
   async openFilter(): Promise<void> {
-    const panel = this.page.locator('#modernFilterPanel');
-    const onScreen = () => panel.evaluate(el => {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.right > 0 && rect.left < innerWidth && getComputedStyle(el).visibility !== 'hidden';
-    });
-    // A closed sliding panel can be CSS-visible while entirely outside the viewport.
-    if (!await onScreen()) await this.page.locator('#modernFilterTrigger').click();
-    await expect.poll(onScreen).toBe(true);
-    await expect(this.filter.locator('#applyFilter')).toBeVisible();
+    const apply = this.filter.locator('#applyFilter');
+    const panel = apply.locator('xpath=ancestor::*[@id="modernFilterPanel"][1]');
+    // The panel can intersect the viewport briefly while closing.
+    const openState = /(?:^|\s)oh-filter-panel--open(?:\s|$)/;
+    if (!openState.test(await panel.getAttribute('class') || '')) {
+      await this.page.locator('#modernFilterTrigger').filter({ visible: true }).first().click();
+    }
+    await expect(panel).toHaveClass(openState);
+    await expect(apply).toBeInViewport({ ratio: 0.9 });
   }
 
   async select2(scope: Locator, name: string, labels: string | string[], searchTerm?: string): Promise<void> {
@@ -77,7 +100,9 @@ export class BasePage {
       const search = this.page.locator('.select2-container--open .select2-search__field').last();
       // AJAX search matches the stored field, not necessarily its decorated label.
       const ajaxUrl = await select.getAttribute('data-ajax-url');
-      const query = searchTerm ?? (/meeting-(employee|manager)/.test(ajaxUrl || '') ? label.split(' ')[0] : label.replace(/\s+-\s+\([^)]*\)$/, ''));
+      const employeeCode = /\s+\([A-Z]+\d+\)$/i.test(label);
+      const employeeSearch = employeeCode || /meeting-(employee|manager)/.test(ajaxUrl || '');
+      const query = searchTerm ?? (employeeSearch ? label.split(' ')[0] : label.replace(/\s+-\s+\([^)]*\)$/, ''));
       if (await search.isVisible()) await search.fill(query);
       const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       // Prefix + boundary: No must not match Unknown, Available must not match Not-Available.

@@ -31,15 +31,25 @@ export class AssetsPage extends BasePage {
   get allocationForm(): Locator { return this.page.locator('form').filter({ has: this.page.locator('input[name="assign_images"]') }).first(); }
   get returnForm(): Locator { return this.page.locator('form').filter({ has: this.page.locator('[name="return_date"]') }).filter({ has: this.page.locator('button[type="submit"]') }).first(); }
   row(serial: string): Locator { return this.rows.filter({ hasText: serial }); }
-  async goto(): Promise<void> { await this.open(URLS.assets, '#filterForm'); await expect(this.page.locator('#asset-category-grouped-list, #asset-category-list').first()).toBeVisible(); await this.listReady(this.rows); }
+  async goto(): Promise<void> { await this.open(URLS.assets, '#asset-category-grouped-list, #asset-category-list'); await this.listReady(this.rows); }
   async refreshList(action: () => Promise<unknown>): Promise<void> { await this.update(action, /\/asset\/(?:asset-category|asset-list|asset-filter)/); }
   async search(value: string): Promise<void> {
     await this.refreshList(async () => { const input = this.filter.locator('input[name="search"]').first(); await input.fill(value); await input.press('Enter'); });
   }
   async apply(): Promise<void> { await this.openFilter(); await this.refreshList(() => this.filter.locator('#applyFilter').click()); }
   async openCreate(): Promise<void> {
-    await this.goto(); await this.page.getByText('Create', { exact: true }).first().click();
-    await expect(this.assetForm.locator('[name="asset_name"]')).toBeVisible();
+    await this.goto();
+    const create = this.page.locator('[hx-get*="/asset/asset-creation/"]').filter({ visible: true }).first();
+    const field = this.assetForm.locator('[name="asset_name"]');
+    await create.click();
+    try {
+      await field.waitFor({ state: 'visible', timeout: 8000 });
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
+      // A late nav swap can abort the GET that opens Create.
+      if (!await field.isVisible()) await create.click();
+      await expect(field).toBeVisible();
+    }
   }
   async fill(data: AssetData): Promise<void> {
     const form = this.assetForm;
@@ -53,11 +63,20 @@ export class AssetsPage extends BasePage {
   }
   async create(data: AssetData): Promise<string> {
     await this.openCreate(); await this.fill(data); await this.submit(this.assetForm);
-    await this.goto(); await this.search(data.name);
-    await expect(this.row(data.serial), 'Created asset should persist').toHaveCount(1);
-    return (await this.row(data.serial).getAttribute('data-instance-id'))!;
+    const row = await this.find(data);
+    await expect(row, 'Created asset should persist').toHaveCount(1);
+    return (await row.getAttribute('data-instance-id'))!;
   }
-  async find(data: AssetData): Promise<Locator> { await this.goto(); await this.search(data.name); return this.row(data.serial); }
+  async find(data: AssetData): Promise<Locator> {
+    await this.goto();
+    await this.openFilter();
+    const serial = this.filter.locator('[name="asset_tracking_id"]');
+    await this.update(async () => {
+      await serial.fill(data.serial);
+      await serial.press('Enter');
+    }, /\/asset\/asset-category-list\//, params => params.get('asset_tracking_id') === data.serial);
+    return this.row(data.serial);
+  }
   async edit(data: AssetData): Promise<void> {
     const row = await this.find(data); await row.getByTitle('Update', { exact: true }).click();
     await expect(this.assetForm.locator('[name="asset_name"]')).toBeVisible();
@@ -74,15 +93,32 @@ export class AssetsPage extends BasePage {
     const diagnostic = target?.startsWith('#') && !await this.page.locator(target).count()
       ? `Delete click must show confirmation; website form references missing ${target}` : undefined;
     await this.confirmAction(() => row.getByTitle('Delete', { exact: true }).click(), accept, diagnostic);
-    await this.goto(); await this.search(data.name);
-    await expect(this.row(data.serial)).toHaveCount(accept ? 0 : 1);
+    await expect(await this.find(data)).toHaveCount(accept ? 0 : 1);
   }
   async allocations(): Promise<void> {
-    await this.open(URLS.allocations, '#ohMainContent');
-    await this.page.getByRole('button', { name: /Asset Allocation/ }).click();
-    await expect(this.page.getByRole('heading', { name: 'Asset Allocation', exact: true })).toBeVisible();
-    await expect(this.page.locator('tr[data-instance-id]').first()).toBeVisible();
-    await this.listReady(this.rows);
+    const tab = this.page.locator('button[data-target="#assetReqAllocContainer4"]');
+    const pane = this.page.locator('#assetReqAllocContainer4');
+    if (!await tab.isVisible()) {
+      await this.open(URLS.allocations, 'button.oh-tabs__tab--active[data-path="/asset/tab-asset-request-allocation/"]');
+    }
+    // Horilla activates its saved tab again after the initial HTMX swap.
+    await this.page.waitForFunction(() => {
+      const selected = document.querySelector<HTMLButtonElement>(
+        '#assetReqAllocContainer button.oh-tabs__tab--active[data-loaded="true"]:not(.htmx-request)',
+      );
+      const target = selected?.dataset.target;
+      const panel = target ? document.querySelector(target) : null;
+      return Boolean(panel?.children.length) && !panel?.querySelector('.htmx-request');
+    }, undefined, { timeout: 20_000 });
+    const list = pane.locator('#assetAllocationListContainer');
+    await expect.poll(async () => {
+      if (await list.isVisible()) return true;
+      const selected = await tab.evaluate(button => button.classList.contains('oh-tabs__tab--active'));
+      if (!selected) await tab.click({ timeout: 5000 });
+      return await list.isVisible();
+    }, { timeout: 20_000, intervals: [250, 500, 1000],
+      message: 'The Asset Allocation tab and its list must be active together' }).toBe(true);
+    await this.listReady(pane.locator('tr[data-instance-id]'));
   }
   async openAllocate(): Promise<void> {
     await this.allocations(); await this.page.getByText('Create', { exact: true }).first().click();
@@ -96,8 +132,11 @@ export class AssetsPage extends BasePage {
     if (employee) await this.select2(this.allocationForm, 'assigned_to_employee_id', employee);
     if (image) await this.allocationForm.locator('[name="assign_images"]').setInputFiles(testFile('assignment.png'));
   }
-  async allocate(data: AssetData): Promise<void> {
-    await this.openAllocate(); await this.fillAllocation(data); await this.submit(this.allocationForm);
+  async allocate(data: AssetData, beforeSubmit: () => void): Promise<void> {
+    await this.openAllocate(); await this.fillAllocation(data);
+    beforeSubmit();
+    await this.submit(this.allocationForm);
+    await expect(this.allocationForm).toBeHidden();
     await this.allocations(); await this.searchAllocation(data);
     await expect(this.row(data.serial)).toHaveCount(1);
   }
@@ -127,6 +166,7 @@ export class AssetsPage extends BasePage {
     const images = form.locator('input[type="file"]');
     if (await images.count()) await images.setInputFiles(testFile('assignment.png'));
     await this.submit(form);
+    await expect(form).toBeHidden();
     await this.allocations(); await this.searchAllocation(data);
     await expect(this.row(data.serial)).toContainText('Returned');
     await expect(this.row(data.serial)).toContainText(status);

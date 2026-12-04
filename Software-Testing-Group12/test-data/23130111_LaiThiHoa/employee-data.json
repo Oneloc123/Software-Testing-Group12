@@ -1,0 +1,76 @@
+{
+  "routes": {
+    "login": "/login/",
+    "list": "/employee/employee-view/",
+    "listPartial": "/employee/employees-list/"
+  },
+  "ids": {
+    "emily": "NTI0001",
+    "daniel": "NTI0002",
+    "priya": "NTI0003",
+    "marcus": "NTI0004",
+    "wei": "NTI0006",
+    "ahmed": "NTI0008",
+    "hannah": "NTI0009"
+  },
+  "baselineEmployees": {
+    "emily": {
+      "name": "Emily Carter",
+      "badge": "NTI0001",
+      "email": "emily.carter@northwind-tech.com"
+    },
+    "daniel": {
+      "name": "Daniel Nguyen",
+      "badge": "NTI0002"
+    },
+    "priya": {
+      "name": "Priya Raman",
+      "badge": "NTI0003"
+    },
+    "marcus": {
+      "name": "Marcus Johnson",
+      "badge": "NTI0004",
+      "department": "Sales"
+    }
+  },
+  "columns": [
+    "Employee",
+    "Email",
+    "Department",
+    "Phone",
+    "Shift",
+    "Employee Type",
+    "Reporting Manager",
+    "Company",
+    "Actions"
+  ],
+  "filters": {
+    "partialBadge": "NTI0",
+    "emilyName": "Emily",
+    "departmentSales": "Sales"
+  },
+  "create": {
+    "firstName": "Hoa",
+    "lastName": "Lai",
+    "gender": "Male",
+    "invalidEmail": "laithihoagmail.com",
+    "invalidEmailPhone": "03847299259",
+    "duplicateBadge": "NTI0001",
+    "duplicateBadgeEmail": "laithihoa@gmail.com",
+    "duplicateBadgePhone": "0827642884",
+    "duplicateEmail": "emily.carter@northwind-tech.com",
+    "duplicateEmailPhone": "02937362734",
+    "futureDob": "2027-12-31",
+    "futureDobPhone": "0982737883"
+  },
+  "edit": {
+    "updatedFirstName": "QAUpdated",
+    "department": "Sales",
+    "bankName": "BIDV",
+    "bankBranch": "Ho Chi Minh",
+    "bankCode": "2932",
+    "bankAddress": "Ho Chi Minh",
+    "invalidBankDigits": "52978179479174972595",
+    "invalidBankPrefix": "!$@%"
+  }
+}
