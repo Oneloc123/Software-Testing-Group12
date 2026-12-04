@@ -1,0 +1,40 @@
+CASE_ID: AST-V2-08
+TITLE: AST-V2-08 - Cost không nhận chuỗi chữ như số hợp lệ @read @smoke
+RUN_ID: CKmvvu96js
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-10-31T04:06:06.313Z
+DURATION_MS: 18344
+RETRY: 0
+SOURCE: test-results/CKmvvu96js/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.391Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "AST-V2-08"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvvu96js\02-assets-asset-create-AST-810ee-hữ-như-số-hợp-lệ-read-smoke-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None
