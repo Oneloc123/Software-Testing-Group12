@@ -1,29 +1,25 @@
 {
-  "name": "software-testing-group12",
+  "name": "horilla-playwright-test-suite",
   "version": "1.0.0",
   "private": true,
-  "description": "Playwright TypeScript automation for 105 standardized Horilla V2 test cases",
+  "description": "Playwright automation for Horilla HRMS modules",
+  "type": "commonjs",
   "scripts": {
     "test": "playwright test",
-    "test:smoke": "playwright test --grep @smoke",
-    "test:candidates": "playwright test test-scripts/23130197_DangHoaiNam/Candidates",
-    "test:assets": "playwright test test-scripts/23130197_DangHoaiNam/Assets",
-    "test:meetings": "playwright test test-scripts/23130197_DangHoaiNam/Meetings",
-    "test:defects": "playwright test -c defect.playwright.config.ts",
-    "test:headed": "playwright test --headed",
-    "test:ui": "playwright test --ui",
     "test:list": "playwright test --list",
-    "typecheck": "tsc --noEmit",
-    "report": "node test-scripts/23130197_DangHoaiNam/Preconditions/tools/show-report.cjs",
-    "verify:videos": "node test-scripts/23130197_DangHoaiNam/Preconditions/tools/verify-videos.cjs",
-    "check:coverage": "node test-scripts/23130197_DangHoaiNam/Preconditions/tools/check-coverage.cjs",
-    "prepare:data": "node test-scripts/23130197_DangHoaiNam/Preconditions/tools/prepare-test-files.cjs"
+    "test:chromium": "playwright test --project=chromium-lai-buu --project=chromium-doan --project=chromium-dang --project=chromium-hieu",
+    "test:lai-thi-hoa": "playwright test --project=chromium-lai-buu tests/test-scripts/23130111_LaiThiHoa",
+    "test:doan-ngoc-anh": "playwright test --project=chromium-doan",
+    "test:tran-buu-loc": "playwright test --project=chromium-lai-buu tests/test-scripts/23130175_TranBuuLoc",
+    "test:dang-hoai-nam": "playwright test --project=chromium-dang",
+    "test:nguyen-dinh-hieu": "playwright test --project=chromium-hieu",
+    "report": "playwright show-report reports/playwright-report"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@types/node": "^22.0.0",
-    "dotenv": "^16.4.7",
-    "fflate": "^0.8.2",
-    "typescript": "^5.7.3"
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.6.6",
+    "dotenv": "^17.4.2",
+    "fflate": "^0.8.3",
+    "typescript": "^5.9.3"
   }
 }
