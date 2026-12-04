@@ -35,14 +35,28 @@ for (const item of [
     { id: 'CAN-V2-05', field: 'recruitment_id', label: 'Recruitment' },
     { id: 'CAN-V2-06', field: 'email', label: 'Email' },
 ])
-    test(caseTitle(item.id, `Thiếu riêng ${item.label}`, {}), async ({ candidatesPage: p, token }) => {
+    test(caseTitle(item.id, `Thiếu riêng ${item.label}`, {}), async ({ candidatesPage: p, page, token }) => {
         await p.openCreate();
+        // A late resume-parsing response can refill Name after the negative input.
+        const resumeParsed = item.field === 'name' ? page.waitForResponse(response =>
+            response.request().method() === 'POST' && new URL(response.url()).pathname === '/recruitment/resume-completion/',
+        ).then(response => ({ response, error: undefined }), (error: Error) => ({ response: undefined, error })) : undefined;
         await p.fill(candidateData(token, item.field === 'recruitment_id' ? { recruitment: '' } : {}));
+        const resume = await resumeParsed;
+        if (resume?.error) throw resume.error;
+        if (resume?.response) await resume.response.finished();
+        const field = p.candidateForm.locator(`[name="${item.field}"]`);
         if (item.field !== 'recruitment_id')
-            await p.candidateForm.locator(`[name="${item.field}"]`).fill('');
+            await field.fill('');
+        await expect(field).toHaveValue('');
+        let submissions = 0;
+        page.on('request', request => {
+            if (request.method() === 'POST' && new URL(request.url()).pathname === '/recruitment/candidate-create/') submissions++;
+        });
         await p.candidateForm.getByRole('button', { name: 'Save', exact: true }).click();
-        expect(await p.candidateForm.locator(`[name="${item.field}"]`).evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+        expect(await field.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
         await expect(p.candidateForm).toBeVisible();
+        expect(submissions).toBe(0);
     });
 for (const item of [{ id: 'CAN-V2-07', email: 'vana@' }, { id: 'CAN-V2-08', email: 'vana.com' }]) {
     test(caseTitle(item.id, `Email không hợp lệ: ${item.email}`, { smoke: true }), async ({ candidatesPage: p, token }) => {
