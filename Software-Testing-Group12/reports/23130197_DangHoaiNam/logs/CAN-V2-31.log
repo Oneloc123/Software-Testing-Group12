@@ -1,0 +1,40 @@
+CASE_ID: CAN-V2-31
+TITLE: CAN-V2-31 - Hủy xóa ứng viên @write
+RUN_ID: CKmvxav5fo
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T03:58:28.220Z
+DURATION_MS: 65504
+RETRY: 0
+SOURCE: test-results/CKmvxav5fo/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.380Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "CAN-V2-31"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-a-ad2d4-31---Hủy-xóa-ứng-viên-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None

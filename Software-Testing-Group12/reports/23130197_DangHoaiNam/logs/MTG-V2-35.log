@@ -1,0 +1,40 @@
+CASE_ID: MTG-V2-35
+TITLE: MTG-V2-35 - Employee và Manager kết hợp AND @write
+RUN_ID: CKmvxc5a7o
+RESULT: Passed
+PLAYWRIGHT_STATUS: passed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:36:14.774Z
+DURATION_MS: 48023
+RETRY: 0
+SOURCE: test-results/CKmvxc5a7o/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.444Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+(No execution error was recorded.)
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "MTG-V2-35"
+  }
+]
+
+=== SCREENSHOTS ===
+(No screenshot attachment in this attempt. Historical runs captured screenshots only on failure.)
+
+=== RECORDED ATTACHMENTS ===
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxc5a7o\03-performance-meeting-fil-54ed0-à-Manager-kết-hợp-AND-write-chromium\video.webm
+
+=== EVIDENCE EXPORT ISSUES ===
+None

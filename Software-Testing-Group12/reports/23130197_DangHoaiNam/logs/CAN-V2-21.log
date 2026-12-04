@@ -1,0 +1,68 @@
+CASE_ID: CAN-V2-21
+TITLE: CAN-V2-21 - Lọc Canceled với đối chứng @write
+RUN_ID: CKmvxav5fo
+RESULT: Failed
+PLAYWRIGHT_STATUS: failed
+EXPECTED_STATUS: passed
+STARTED_AT: 2026-11-01T04:04:34.749Z
+DURATION_MS: 80059
+RETRY: 0
+SOURCE: test-results/CKmvxav5fo/playwright-results.json
+LOG_EXPORTED_AT: 2026-11-03T13:16:15.371Z
+
+This file exports recorded execution data; exporting it does not execute a test.
+No action-by-action trace is invented when the source contains no step log.
+
+=== STDOUT ===
+(No output was recorded.)
+
+=== STDERR ===
+(No output was recorded.)
+
+=== ERRORS ===
+Error: Canceled fixture must persist before testing the filter
+
+expect(locator).toBeChecked() failed
+
+Locator:  locator('form').filter({ has: locator('input[name="name"]') }).first().locator('[name="canceled"]')
+Expected: checked
+Received: unchecked
+Timeout:  20000ms
+
+Call log:
+  - Canceled fixture must persist before testing the filter locator('form').filter({ has: locator('input[name="name"]') }).first().locator('[name="canceled"]') with timeout 20000ms
+  - waiting for locator('form').filter({ has: locator('input[name="name"]') }).first().locator('[name="canceled"]')
+    43 × locator resolved to <input type="checkbox" name="canceled" id="id_canceled" class="oh-switch__checkbox oh-switch__checkbox"/>
+       - unexpected value "unchecked"
+
+
+  113 |     positive.canceled = true;
+  114 |     await p.edit(positive.email);
+> 115 |     await expect(p.candidateForm.locator('[name="canceled"]'), 'Canceled fixture must persist before testing the filter').toBeChecked();
+      |                                                                                                                           ^
+  116 |     await p.edit(negative.email);
+  117 |     await expect(p.candidateForm.locator('[name="canceled"]')).not.toBeChecked();
+  118 |     await p.goto();
+    at D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\tests\01-recruitment\candidate-filter.spec.ts:115:123
+
+=== ANNOTATIONS ===
+[
+  {
+    "type": "case-id",
+    "description": "CAN-V2-21"
+  }
+]
+
+=== SCREENSHOTS ===
+evidence/final/screenshots/CAN-V2-21-CKmvxav5fo-retry0-1-screenshot.png
+evidence/final/screenshots/CAN-V2-21-CKmvxav5fo-retry0-2-failure-before-cleanup.png
+
+=== RECORDED ATTACHMENTS ===
+screenshot | image/png | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-d1fba-anceled-với-đối-chứng-write-chromium\test-failed-1.png
+failure-before-cleanup | image/png | (inline body)
+video | video/webm | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-d1fba-anceled-với-đối-chứng-write-chromium\video.webm
+error-context | text/markdown | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-d1fba-anceled-với-đối-chứng-write-chromium\error-context.md
+trace | application/zip | D:\NLU\Nam4_HKI\Sorfware testing\CK\code\horilla-playwright-automation\test-results\CKmvxav5fo\01-recruitment-candidate-f-d1fba-anceled-với-đối-chứng-write-chromium\trace.zip
+
+=== EVIDENCE EXPORT ISSUES ===
+None
