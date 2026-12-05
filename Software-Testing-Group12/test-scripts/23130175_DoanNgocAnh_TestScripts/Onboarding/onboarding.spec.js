@@ -2,7 +2,8 @@ const { test, expect } = require("../Support/fixture");
 const { moLocUI, kiemTraTruongLocUI, kiemTraUngVienUI } = require("../Support/helpers-ui");
 const { moTrang, dongDuLieu, cotTheoTen, bangCoCot, kiemTraTieuDe, kiemTraDanhSach, taiLaiTrang, moBoLoc } = require("../Support/helpers");
 
-const tuKhoaKhongTonTai = "QA_NO_CANDIDATE_91744";
+const duLieuTest = require("../../../test-data/23130017_DoanNgocAnh/onboarding.json");
+const tuKhoaKhongTonTai = duLieuTest.searches.noCandidate;
 
 async function moDanhSach(page) {
   const oTim = await moUngVienON(page);
@@ -297,7 +298,7 @@ test("ON-21 Thiếu tên stage", async ({ page }) => {
 
 test("ON-22 Hủy stage trong đúng đợt", async ({ page }) => {
   const form = await formStageON(page);
-  const ten = "QA_STAGE_ON_" + Date.now();
+  const ten = duLieuTest.canceledItemPrefixes.stage + Date.now();
   await form.field.fill(ten);
   await expect(form.field).toHaveValue(ten);
   await bs.dongForm(form.modal);
@@ -312,7 +313,7 @@ test("ON-28 Thiếu tên nhiệm vụ", async ({ page }) => {
 
 test("ON-29 Hủy nhiệm vụ mới", async ({ page }) => {
   const form = await formTaskON(page);
-  const ten = "QA_TASK_ON_" + Date.now();
+  const ten = duLieuTest.canceledItemPrefixes.task + Date.now();
   await form.field.fill(ten);
   await expect(form.field).toHaveValue(ten);
   await bs.dongForm(form.modal);
