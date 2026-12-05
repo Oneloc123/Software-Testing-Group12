@@ -11,7 +11,7 @@
  * ========================================================================== */
 
 const { test, expect } = require('@playwright/test');
-const TEST_DATA = require('../../test-data/23130175_TranBuuLoc/test-data');
+const TEST_DATA = require('../../../../test-data/23130175_TranBuuLoc/test-data.js');
 const crypto = require('node:crypto');
 
 const BASE_URL = TEST_DATA.baseUrl;

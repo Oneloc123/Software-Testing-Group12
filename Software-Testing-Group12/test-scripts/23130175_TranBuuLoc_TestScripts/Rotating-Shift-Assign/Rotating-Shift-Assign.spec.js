@@ -16,7 +16,7 @@
  * ========================================================================== */
 
 const { test, expect: baseExpect } = require('@playwright/test');
-const TEST_DATA = require('../../test-data/23130175_TranBuuLoc/test-data');
+const TEST_DATA = require('../../../../test-data/23130175_TranBuuLoc/test-data.js');
 const crypto = require('node:crypto');
 
 const expect = baseExpect.configure({ timeout: TEST_DATA.execution.assertionTimeoutMs });
