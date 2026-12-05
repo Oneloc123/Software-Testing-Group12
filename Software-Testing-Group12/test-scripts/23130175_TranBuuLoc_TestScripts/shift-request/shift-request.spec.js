@@ -7,13 +7,14 @@
  *    1. Cấu hình Playwright
  *    2. TEST CASES  (mỗi test viết trực tiếp, có comment Step / Expected)
  *    3. HOOKS       (đăng nhập, dọn dữ liệu)
- *    4. HELPERS     (hàm dùng chung)
+ *    4. HÀM HỖ TRỢ (dùng chung)
  * ========================================================================== */
 
 const { test, expect } = require('@playwright/test');
+const TEST_DATA = require('../../test-data/23130175_TranBuuLoc/test-data');
 const crypto = require('node:crypto');
 
-const BASE_URL = process.env.HORILLA_BASE_URL || 'https://hr.demo.horilla.com';
+const BASE_URL = TEST_DATA.baseUrl;
 test.use({ baseURL: BASE_URL });
 
 
@@ -25,7 +26,7 @@ test.use({ baseURL: BASE_URL });
 
 test('SHIFT_REQUEST_ACCESS_01 - Truy cập trang Requests và tab Shift Requests', async ({ page }) => {
   // Step 1: Mở trang Requests (tab Shift Requests)
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
 
   // Expected: Đúng URL /employee/requests/, tab Shift Requests active, danh sách hiển thị, không lỗi server
   expect(new URL(page.url()).pathname).toBe(ROUTES.requests);
@@ -36,7 +37,7 @@ test('SHIFT_REQUEST_ACCESS_01 - Truy cập trang Requests và tab Shift Requests
 
 test('SHIFT_REQUEST_TABS_01 - Chuyển đổi giữa các tab Requests', async ({ page }) => {
   // Step 1: Mở trang Requests và đọc tên các tab
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
   const labels = (await page.locator('.requests-tab-btn').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
 
   // Expected: Có đúng 4 tab theo thứ tự
@@ -44,17 +45,17 @@ test('SHIFT_REQUEST_TABS_01 - Chuyển đổi giữa các tab Requests', async (
 
   // Step 2: Chuyển sang tab Shift Allocations
   // Expected: Tab Shift Allocations active, tab Shift Requests không còn active
-  await openShiftAllocations(page);
+  await moTrangPhanBoCa(page);
   await expect(page.locator(`.requests-tab-btn[data-tab-id="${TABS.shiftAllocation}"]`)).toHaveClass(/oh-tabs__tab--active/);
   await expect(page.locator(`.requests-tab-btn[data-tab-id="${TABS.shiftRequest}"]`)).not.toHaveClass(/oh-tabs__tab--active/);
 
   // Step 3: Quay lại tab Shift Requests
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
 });
 
 test('SHIFT_REQUEST_LIST_LAYOUT_01 - Kiểm tra bố cục bảng và toolbar', async ({ page }) => {
   // Step 1: Mở tab Shift Requests
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
 
   // Step 2: Kiểm tra các cột của bảng
   // Expected: Có đủ cột Employee, Requested Shift, Previous/Current Shift, Requested Date, Requested Till, Status, Actions
@@ -81,11 +82,11 @@ test('SHIFT_REQUEST_LIST_LAYOUT_01 - Kiểm tra bố cục bảng và toolbar', 
 
 test('SHIFT_REQUEST_LIST_DATA_01 - Đọc và xác thực dữ liệu mẫu trong bảng', async ({ page }) => {
   // Step 1: Mở tab Shift Requests
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
 
   // Expected: Bảng có ít nhất 1 dòng dữ liệu mẫu
-  const rows = shiftRows(page);
-  const count = await stableCount(rows);
+  const rows = layDongYeuCauDoiCa(page);
+  const count = await demSoLuongOnDinh(rows);
   expect(count, 'Bảng phải có ít nhất 1 dòng dữ liệu mẫu').toBeGreaterThan(0);
 
   // Step 2: Kiểm tra tối đa 3 dòng đầu
@@ -102,9 +103,9 @@ test('SHIFT_REQUEST_LIST_DATA_01 - Đọc và xác thực dữ liệu mẫu tron
 
 test('SHIFT_REQUEST_SEARCH_EMPLOYEE_01 - Tìm kiếm theo tên Employee', async ({ page }) => {
   // Step 1: Mở danh sách và đọc tên employee ở dòng đầu (từ attribute title của .oh-profile)
-  await openShiftRequests(page);
-  const rows = shiftRows(page);
-  expect(await stableCount(rows)).toBeGreaterThan(0);
+  await moTrangYeuCauDoiCa(page);
+  const rows = layDongYeuCauDoiCa(page);
+  expect(await demSoLuongOnDinh(rows)).toBeGreaterThan(0);
   const term = (await rows.first().locator('.oh-profile span[title]').first().getAttribute('title') || '').trim();
   if (!term) {
     test.skip(true, 'Không đọc được tên employee mẫu');
@@ -113,116 +114,116 @@ test('SHIFT_REQUEST_SEARCH_EMPLOYEE_01 - Tìm kiếm theo tên Employee', async 
 
   // Step 2: Nhập tên vào ô Search
   // Expected: Có kết quả và mọi dòng đều chứa tên đó
-  await doSearch(page, term);
-  const filtered = shiftRows(page);
+  await thucHienTimKiem(page, term);
+  const filtered = layDongYeuCauDoiCa(page);
   const count = await filtered.count();
   expect(count, `Search "${term}" phải có kết quả`).toBeGreaterThan(0);
   for (let i = 0; i < count; i += 1) await expect(filtered.nth(i)).toContainText(term);
 
   // Step 3: Xóa nội dung Search
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_SEARCH_NO_RESULT_01 - Tìm kiếm không có kết quả', async ({ page }) => {
   // Step 1: Mở danh sách và ghi lại số dòng ban đầu
   // Expected: Có ít nhất 1 dòng
-  await openShiftRequests(page);
-  const baseline = await stableCount(shiftRows(page));
+  await moTrangYeuCauDoiCa(page);
+  const baseline = await demSoLuongOnDinh(layDongYeuCauDoiCa(page));
   expect(baseline, 'Cần có ít nhất 1 row trước khi test no-result').toBeGreaterThan(0);
 
   // Step 2: Search từ khóa không tồn tại
   // Expected: 0 kết quả
-  await doSearch(page, `xyz_not_exist_${Date.now()}`);
-  expect(await shiftRows(page).count(), 'Search không tồn tại phải trả 0 kết quả').toBe(0);
+  await thucHienTimKiem(page, `${MODULE_DATA.searchNoResultPrefix}_${Date.now()}`);
+  expect(await layDongYeuCauDoiCa(page).count(), 'Search không tồn tại phải trả 0 kết quả').toBe(0);
 
   // Step 3: Xóa từ khóa
   // Expected: Số dòng trở về ít nhất bằng ban đầu
-  await doSearch(page, '');
-  await expect.poll(async () => shiftRows(page).count(), { timeout: 8000 }).toBeGreaterThanOrEqual(baseline);
+  await thucHienTimKiem(page, '');
+  await expect.poll(async () => layDongYeuCauDoiCa(page).count(), { timeout: 8000 }).toBeGreaterThanOrEqual(baseline);
 });
 
 /* --------------------------------- FILTER --------------------------------- */
 
 test('SHIFT_REQUEST_FILTER_APPROVED_01 - Quick filter Approved', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_FILTER_APPROVED_01');
-  const row = await findRequestRow(page, fixture);
-  const approveBtn = rowButton(row, 'Approve');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_FILTER_APPROVED_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const approveBtn = timNutTrongDong(row, 'Approve');
   if (!(await approveBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Approve enabled');
     return;
   }
 
   // Step 2: Bấm Approve và xác nhận
-  await clickAndConfirm(page, approveBtn, true);
+  await bamVaXacNhan(page, approveBtn, true);
 
   // Step 3: Tải lại trang, chọn quick filter "Approved", search theo employee
-  await openShiftRequests(page);
-  await selectRequestQuickFilter(page, 'Approved');
-  await doSearch(page, fixture.employee);
+  await moTrangYeuCauDoiCa(page);
+  await chonBoLocNhanhYeuCau(page, 'Approved');
+  await thucHienTimKiem(page, fixture.employee);
 
   // Expected: Dòng vừa tạo hiển thị trạng thái Approved, và mọi dòng sau khi lọc đều là Approved
-  await expect(rowsForShiftFixture(page, fixture).first()).toContainText(/Approved/i);
-  const total = await shiftRows(page).count();
-  for (let i = 0; i < total; i += 1) await expect(shiftRows(page).nth(i)).toContainText(/Approved/i);
+  await expect(timDongTheoFixtureYeuCauDoiCa(page, fixture).first()).toContainText(/Approved/i);
+  const total = await layDongYeuCauDoiCa(page).count();
+  for (let i = 0; i < total; i += 1) await expect(layDongYeuCauDoiCa(page).nth(i)).toContainText(/Approved/i);
 
   // Step 4: Dọn bộ lọc
-  await resetFilters(page);
+  await datLaiBoLoc(page);
 });
 
 test('SHIFT_REQUEST_FILTER_REJECTED_01 - Quick filter Canceled/Rejected', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_FILTER_REJECTED_01');
-  const row = await findRequestRow(page, fixture);
-  const rejectBtn = rowButton(row, 'Reject');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_FILTER_REJECTED_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const rejectBtn = timNutTrongDong(row, 'Reject');
   if (!(await rejectBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Reject enabled');
     return;
   }
 
   // Step 2: Bấm Reject và xác nhận
-  await clickAndConfirm(page, rejectBtn, true);
+  await bamVaXacNhan(page, rejectBtn, true);
 
   // Step 3: Tải lại trang, chọn quick filter "Canceled", search theo employee
-  await openShiftRequests(page);
-  await selectRequestQuickFilter(page, 'Canceled');
-  await doSearch(page, fixture.employee);
+  await moTrangYeuCauDoiCa(page);
+  await chonBoLocNhanhYeuCau(page, 'Canceled');
+  await thucHienTimKiem(page, fixture.employee);
 
   // Expected: Dòng vừa tạo hiển thị trạng thái Canceled/Rejected
-  await expect(rowsForShiftFixture(page, fixture).first()).toContainText(/Canceled|Cancelled|Rejected/i);
+  await expect(timDongTheoFixtureYeuCauDoiCa(page, fixture).first()).toContainText(/Canceled|Cancelled|Rejected/i);
 
   // Step 4: Dọn bộ lọc
-  await resetFilters(page);
+  await datLaiBoLoc(page);
 });
 
 test('SHIFT_REQUEST_FILTER_DATE_01 - Lọc theo Requested Date range', async ({ page }) => {
   // Step 1: Tạo Shift Request với khoảng ngày ngẫu nhiên xa hiện tại
-  const range = randomRange(3);
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_FILTER_DATE_01', { date: range.date, till: range.till });
+  const range = taoKhoangNgayNgauNhien(MODULE_DATA.randomDate.defaultSpanDays);
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_FILTER_DATE_01', { date: range.date, till: range.till });
 
   // Step 2: Mở Filter, nhập khoảng ngày (từ = đến = ngày của fixture) rồi Apply
   // (dùng ngày thực tế của fixture vì có thể đã đổi nếu phải retry do trùng lịch)
-  await openShiftRequests(page);
-  const panel = await openFilterPanel(page);
+  await moTrangYeuCauDoiCa(page);
+  const panel = await moBangLoc(page);
   await panel.locator('input[name="requested_date__gte"]').fill(fixture.requestedDate);
   await panel.locator('input[name="requested_date__lte"]').fill(fixture.requestedDate);
-  await applyFilter(page);
-  await doSearch(page, fixture.employee);
+  await apDungBoLoc(page);
+  await thucHienTimKiem(page, fixture.employee);
 
   // Expected: Còn dòng vừa tạo và mọi dòng đều chứa đúng ngày đã lọc
-  const rows = shiftRows(page);
+  const rows = layDongYeuCauDoiCa(page);
   const count = await rows.count();
   expect(count, 'Lọc theo ngày phải còn dòng vừa tạo').toBeGreaterThan(0);
   for (let i = 0; i < count; i += 1) await expect(rows.nth(i)).toContainText(fixture.requestedDate);
 
   // Step 3: Dọn bộ lọc
-  await resetFilters(page);
+  await datLaiBoLoc(page);
 });
 
 test('SHIFT_REQUEST_FILTER_GROUP_BY_01 - Filter và Group By có sẵn', async ({ page }) => {
   // Step 1: Mở danh sách và mở panel Filter
-  await openShiftRequests(page);
-  const panel = await openFilterPanel(page);
+  await moTrangYeuCauDoiCa(page);
+  const panel = await moBangLoc(page);
 
   // Expected: Có mục "Group By" với các tùy chọn Employee, Requested Shift, Current Shift, Requested Date
   await expect(panel.locator('.oh-accordion-header').filter({ hasText: /Group By/i })).toBeVisible();
@@ -240,78 +241,78 @@ test('SHIFT_REQUEST_FILTER_GROUP_BY_01 - Filter và Group By có sẵn', async (
 test('SHIFT_REQUEST_ADD_VALID_01 - Tạo Shift Request hợp lệ', async ({ page }) => {
   // Step 1-3: Mở form Create, chọn Employee/Shift, nhập Requested Date + Requested Till + Description, Save
   // Expected: Form đóng lại, tạo thành công
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_ADD_VALID_01');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_ADD_VALID_01');
 
   // Step 4: Tìm dòng vừa tạo
   // Expected: Dòng hiển thị đúng ngày bắt đầu, ngày kết thúc và trạng thái Requested
-  const row = await findRequestRow(page, fixture);
+  const row = await timDongYeuCauDoiCa(page, fixture);
   await expect(row).toBeVisible();
   await expect(row).toContainText(fixture.requestedDate);
   await expect(row).toContainText(fixture.requestedTill);
   await expect(row).toContainText(/Requested/i);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_DATE_RANGE_01 - Kiểm tra Requested Date + Requested Till', async ({ page }) => {
   // Step 1: Tạo Shift Request với khoảng 5 ngày
-  const { date, till } = randomRange(5);
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_DATE_RANGE_01', { date, till });
+  const { date, till } = taoKhoangNgayNgauNhien(MODULE_DATA.randomDate.extendedSpanDays);
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_DATE_RANGE_01', { date, till });
 
   // Step 2: Tìm dòng vừa tạo
   // Expected: Hiển thị đúng ngày bắt đầu/kết thúc (dùng ngày thực tế của fixture vì có thể đổi khi retry do trùng lịch)
-  const row = await findRequestRow(page, fixture);
+  const row = await timDongYeuCauDoiCa(page, fixture);
   await expect(row).toContainText(fixture.requestedDate);
   await expect(row).toContainText(fixture.requestedTill);
 
   // Step 3: Mở form Create
   // Expected: Form có ô Requested Date và Requested Till
-  const form = await openCreateForm(page);
-  await expect(await findField(form, ['Requested Date', 'Start Date'], ['input[name="requested_date"]'])).toBeVisible();
-  await expect(await findField(form, ['Requested Till', 'End Date'], ['input[name="requested_till"]'])).toBeVisible();
+  const form = await moBieuMauTaoMoi(page);
+  await expect(await timTruongBieuMau(form, ['Requested Date', 'Start Date'], ['input[name="requested_date"]'])).toBeVisible();
+  await expect(await timTruongBieuMau(form, ['Requested Till', 'End Date'], ['input[name="requested_till"]'])).toBeVisible();
 
   // Step 4: Đóng form
-  await closeVisibleDialog(page);
-  await doSearch(page, '');
+  await dongHopThoaiDangHien(page);
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_PERMANENT_TOGGLE_01 - Permanent Request ẩn Requested Till', async ({ page }) => {
   // Step 1: Mở form Create
   // Expected: Ô Requested Till đang hiển thị
-  await openShiftRequests(page);
-  const form = await openCreateForm(page);
-  const tillField = await findField(form, ['Requested Till', 'Requested Till Date', 'End Date'], ['input[name="requested_till"]']);
+  await moTrangYeuCauDoiCa(page);
+  const form = await moBieuMauTaoMoi(page);
+  const tillField = await timTruongBieuMau(form, ['Requested Till', 'Requested Till Date', 'End Date'], ['input[name="requested_till"]']);
   expect(tillField, 'Form phải có Requested Till trước khi bật Permanent').not.toBeNull();
   await expect(tillField).toBeVisible();
 
   // Step 2: Bật toggle "Permanent Request"
   // Expected: Ô Requested Till bị ẩn
-  await clickToggle(form, ['Permanent Request']);
+  await bamCongTac(form, ['Permanent Request']);
   await expect(tillField).not.toBeVisible();
 
   // Step 3: Đóng form
-  await closeVisibleDialog(page);
+  await dongHopThoaiDangHien(page);
 });
 
 test('SHIFT_REQUEST_ADD_PERMANENT_01 - Tạo permanent Shift Request', async ({ page }) => {
   // Step 1-3: Mở form Create, chọn Employee/Shift, nhập Requested Date, bật Permanent Request, Save
   // Expected: Form đóng lại, tạo thành công
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_ADD_PERMANENT_01', { permanent: true });
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_ADD_PERMANENT_01', { permanent: true });
 
   // Step 4: Tìm dòng vừa tạo
   // Expected: Dòng hiển thị đúng Requested Date
-  const row = await findRequestRow(page, fixture);
+  const row = await timDongYeuCauDoiCa(page, fixture);
   await expect(row).toBeVisible();
   await expect(row).toContainText(fixture.requestedDate);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 /* ----------------------------------- MODIFY ------------------------------- */
 
 test('SHIFT_REQUEST_MODIFY_PENDING_01 - Chỉnh sửa Shift Request đang pending', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_MODIFY_PENDING_01');
-  const row = await findRequestRow(page, fixture);
-  const editBtn = rowButton(row, 'Edit');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_MODIFY_PENDING_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const editBtn = timNutTrongDong(row, 'Edit');
   if (!(await editBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Edit');
     return;
@@ -319,37 +320,37 @@ test('SHIFT_REQUEST_MODIFY_PENDING_01 - Chỉnh sửa Shift Request đang pendin
 
   // Step 2: Bấm Edit, sửa Description rồi Save
   await editBtn.click();
-  await settle(page, 3000);
-  const form = await findFormScope(page);
+  await choTrangOnDinh(page, 3000);
+  const form = await timPhamViBieuMau(page);
   await expect(form).toBeVisible();
   const newDescription = `${fixture.marker} modified`;
-  await fillField(form, ['Description'], newDescription, ['textarea[name="description"]', 'input[name="description"]']);
-  const result = await submitForm(page, form);
+  await dienTruongBieuMau(form, ['Description'], newDescription, ['textarea[name="description"]', 'input[name="description"]']);
+  const result = await guiBieuMau(page, form);
 
   // Expected: Form đóng lại
-  const closed = await waitForModalClose(page);
+  const closed = await choHopThoaiDong(page);
   if (!closed) {
     throw new Error(`Form Shift Request vẫn mở sau thao tác sửa. Validation: ${result.validationMessages.join(' | ') || '(không có)'}`);
   }
 
   // Step 3: Mở chi tiết dòng (cột Description mặc định đang ẩn nên xem qua màn chi tiết)
-  await doSearch(page, fixture.employee);
-  const updatedRow = rowsForShiftFixture(page, fixture).first();
+  await thucHienTimKiem(page, fixture.employee);
+  const updatedRow = timDongTheoFixtureYeuCauDoiCa(page, fixture).first();
   await expect(updatedRow).toBeVisible();
   await updatedRow.locator('td.stickyleft-second').click();
-  await settle(page, 3000);
+  await choTrangOnDinh(page, 3000);
 
   // Expected: Chi tiết hiển thị Description mới (#genericModalBody bị trùng ID nên chỉ lấy cái trong modal đang mở)
   await expect(page.locator('.oh-modal--show #genericModalBody').first()).toContainText(newDescription);
-  await closeVisibleDialog(page);
-  await doSearch(page, '');
+  await dongHopThoaiDangHien(page);
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_DUPLICATE_01 - Duplicate Shift Request', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_DUPLICATE_01');
-  const row = await findRequestRow(page, fixture);
-  const duplicateBtn = rowButton(row, 'Duplicate');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_DUPLICATE_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const duplicateBtn = timNutTrongDong(row, 'Duplicate');
   if (!(await duplicateBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Duplicate');
     return;
@@ -358,102 +359,102 @@ test('SHIFT_REQUEST_DUPLICATE_01 - Duplicate Shift Request', async ({ page }) =>
   // Step 2: Bấm Duplicate
   // Expected: Hiện form chứa tên employee của request gốc
   await duplicateBtn.click();
-  await settle(page, 3000);
-  const form = await findFormScope(page);
+  await choTrangOnDinh(page, 3000);
+  const form = await timPhamViBieuMau(page);
   await expect(form).toBeVisible();
   await expect(form.locator('form').first()).toBeVisible();
   await expect(form).toContainText(fixture.employee.split(' ')[0]);
 
   // Step 3: Đóng form mà không lưu
   // Expected: Không phát sinh thêm bản ghi (vẫn đúng 1 dòng)
-  await closeVisibleDialog(page);
-  await doSearch(page, fixture.employee);
-  expect(await rowsForShiftFixture(page, fixture).count(), 'Đóng form duplicate không được tạo thêm dòng').toBe(1);
-  await doSearch(page, '');
+  await dongHopThoaiDangHien(page);
+  await thucHienTimKiem(page, fixture.employee);
+  expect(await timDongTheoFixtureYeuCauDoiCa(page, fixture).count(), 'Đóng form duplicate không được tạo thêm dòng').toBe(1);
+  await thucHienTimKiem(page, '');
 });
 
 /* -------------------------- DELETE / APPROVE / REJECT --------------------- */
 
 test('SHIFT_REQUEST_DELETE_01 - Xóa Shift Request với confirm', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_DELETE_01');
-  const row = await findRequestRow(page, fixture);
-  const deleteBtn = rowButton(row, 'Delete');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_DELETE_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const deleteBtn = timNutTrongDong(row, 'Delete');
   if (!(await deleteBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Delete');
     return;
   }
 
   // Step 2: Bấm Delete và đồng ý ở hộp thoại xác nhận
-  await clickAndConfirm(page, deleteBtn, true);
+  await bamVaXacNhan(page, deleteBtn, true);
 
   // Step 3: Search lại theo employee
   // Expected: Dòng đã bị xóa (0 dòng khớp fixture)
-  await doSearch(page, fixture.employee);
-  await expect.poll(async () => rowsForShiftFixture(page, fixture).count(), { timeout: 10000 }).toBe(0);
+  await thucHienTimKiem(page, fixture.employee);
+  await expect.poll(async () => timDongTheoFixtureYeuCauDoiCa(page, fixture).count(), { timeout: 10000 }).toBe(0);
   fixture.created = false; // đã xóa rồi, không cần dọn nữa
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_DELETE_CANCEL_01 - Hủy thao tác xóa', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_DELETE_CANCEL_01');
-  const row = await findRequestRow(page, fixture);
-  const deleteBtn = rowButton(row, 'Delete');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_DELETE_CANCEL_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const deleteBtn = timNutTrongDong(row, 'Delete');
   if (!(await deleteBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Delete');
     return;
   }
 
   // Step 2: Bấm Delete rồi chọn Cancel ở hộp thoại xác nhận
-  await clickAndConfirm(page, deleteBtn, false);
+  await bamVaXacNhan(page, deleteBtn, false);
 
   // Step 3: Search lại theo employee
   // Expected: Dòng vẫn còn
-  await doSearch(page, fixture.employee);
-  expect(await rowsForShiftFixture(page, fixture).count(), 'Dòng vừa tạo phải còn sau khi hủy xóa').toBeGreaterThan(0);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, fixture.employee);
+  expect(await timDongTheoFixtureYeuCauDoiCa(page, fixture).count(), 'Dòng vừa tạo phải còn sau khi hủy xóa').toBeGreaterThan(0);
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_APPROVE_01 - Phê duyệt Shift Request', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_APPROVE_01');
-  const row = await findRequestRow(page, fixture);
-  const approveBtn = rowButton(row, 'Approve');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_APPROVE_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const approveBtn = timNutTrongDong(row, 'Approve');
   if (!(await approveBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Approve enabled');
     return;
   }
 
   // Step 2: Bấm Approve và xác nhận
-  await clickAndConfirm(page, approveBtn, true);
+  await bamVaXacNhan(page, approveBtn, true);
 
   // Step 3: Tìm lại dòng
   // Expected: Trạng thái Approved và nút Approve bị khóa
-  const approvedRow = await findRequestRow(page, fixture);
+  const approvedRow = await timDongYeuCauDoiCa(page, fixture);
   await expect(approvedRow).toContainText(/Approved/i);
   await expect(approvedRow.locator('[title="Approve"].oh-btn--disabled')).toHaveCount(1);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_CANCEL_01 - Reject/Cancel Shift Request', async ({ page }) => {
   // Step 1: Tạo Shift Request mới và tìm dòng đó
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_CANCEL_01');
-  const row = await findRequestRow(page, fixture);
-  const rejectBtn = rowButton(row, 'Reject');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_CANCEL_01');
+  const row = await timDongYeuCauDoiCa(page, fixture);
+  const rejectBtn = timNutTrongDong(row, 'Reject');
   if (!(await rejectBtn.count())) {
     test.skip(true, 'Dòng vừa tạo không có nút Reject enabled');
     return;
   }
 
   // Step 2: Bấm Reject và xác nhận
-  await clickAndConfirm(page, rejectBtn, true);
+  await bamVaXacNhan(page, rejectBtn, true);
 
   // Step 3: Tìm lại dòng
   // Expected: Trạng thái Canceled/Rejected
-  const canceledRow = await findRequestRow(page, fixture);
+  const canceledRow = await timDongYeuCauDoiCa(page, fixture);
   await expect(canceledRow).toContainText(/Canceled|Cancelled|Rejected/i);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 /* ------------------------------ SORT / COLUMNS ---------------------------- */
@@ -461,13 +462,13 @@ test('SHIFT_REQUEST_CANCEL_01 - Reject/Cancel Shift Request', async ({ page }) =
 test('SHIFT_REQUEST_SORT_COLUMN_01 - Sắp xếp theo cột Requested Date', async ({ page }) => {
   // Step 1: Mở danh sách
   // Expected: Có hơn 1 dòng và có cột Requested Date
-  await openShiftRequests(page);
-  expect(await stableCount(shiftRows(page))).toBeGreaterThan(1);
+  await moTrangYeuCauDoiCa(page);
+  expect(await demSoLuongOnDinh(layDongYeuCauDoiCa(page))).toBeGreaterThan(1);
   const header = page.locator(`${LIST} thead th`).filter({ hasText: /Requested Date/i }).first();
   await expect(header).toBeVisible();
 
   const readDates = async () => {
-    const rows = shiftRows(page);
+    const rows = layDongYeuCauDoiCa(page);
     const n = await rows.count();
     const dates = [];
     for (let i = 0; i < n; i += 1) {
@@ -478,13 +479,13 @@ test('SHIFT_REQUEST_SORT_COLUMN_01 - Sắp xếp theo cột Requested Date', asy
   };
   const clickSort = async () => {
     const sortable = header.locator('[hx-get]').first();
-    // Chờ đúng response HTMX của lần sort thay vì chỉ chờ settle
+    // Chờ đúng response HTMX của lần sort thay vì chỉ chờ choTrangOnDinh
     const sortResponse = page.waitForResponse((r) => /list-shift-request/.test(r.url()) && /sortby=/.test(r.url())
       && r.request().method() === 'GET', { timeout: 15000 }).catch(() => null);
     if (await sortable.count()) await sortable.click();
     else await header.click();
     await sortResponse;
-    await settle(page, 3000);
+    await choTrangOnDinh(page, 3000);
   };
   const isAsc = (a) => a.every((v, i) => i === 0 || a[i - 1] <= v);
   const isDesc = (a) => a.every((v, i) => i === 0 || a[i - 1] >= v);
@@ -505,13 +506,13 @@ test('SHIFT_REQUEST_SORT_COLUMN_01 - Sắp xếp theo cột Requested Date', asy
 
   // Nếu ứng dụng không đảo chiều ở lần bấm thứ 2 thì không coi là lỗi, chỉ ghi nhận lại
   if (new Set(order1).size > 1 && isAsc(order1) === isAsc(order2)) {
-    note(`Bấm sort lần 2 không đảo chiều: [${order1.join(', ')}] → [${order2.join(', ')}]`);
+    ghiChuHoTro(`Bấm sort lần 2 không đảo chiều: [${order1.join(', ')}] → [${order2.join(', ')}]`);
   }
 });
 
 test('SHIFT_REQUEST_COLUMN_CHOOSER_01 - Bật/tắt cột qua Customize columns', async ({ page }) => {
   // Step 1: Mở danh sách và bấm nút "Customize columns"
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
   const chooser = page.locator('button[title="Customize columns"]').first();
   await expect(chooser).toBeVisible();
   await chooser.click();
@@ -527,17 +528,17 @@ test('SHIFT_REQUEST_COLUMN_CHOOSER_01 - Bật/tắt cột qua Customize columns'
   // Expected: Checkbox ghi nhận trạng thái mới
   const before = await checkbox.isChecked();
   await checkbox.setChecked(!before);
-  await settle(page, 2000);
+  await choTrangOnDinh(page, 2000);
   expect(await panel.locator('input.toggle-column-checkbox[aria-label="Description"]').isChecked()).toBe(!before);
 
   // Step 3: Trả về trạng thái ban đầu (cấu hình cột được lưu phía server)
   await panel.locator('input.toggle-column-checkbox[aria-label="Description"]').setChecked(before);
-  await settle(page, 1000);
+  await choTrangOnDinh(page, 1000);
 });
 
 test('SHIFT_REQUEST_ALLOCATED_LIST_01 - Tab Shift Allocations', async ({ page }) => {
   // Step 1: Mở tab Shift Allocations
-  await openShiftAllocations(page);
+  await moTrangPhanBoCa(page);
 
   // Expected: Thấy tiêu đề "Shift Allocations", không lỗi server
   await expect(page.getByText(/Shift Allocations/i).first()).toBeVisible();
@@ -548,7 +549,7 @@ test('SHIFT_REQUEST_ALLOCATED_LIST_01 - Tab Shift Allocations', async ({ page })
 
 test('SHIFT_REQUEST_EXPORT_01 - Export danh sách qua modal', async ({ page }) => {
   // Step 1: Mở danh sách, hover/bấm menu Actions
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
   const actionsBtn = page.locator('button').filter({ hasText: /^\s*Actions\s*$/ }).first();
   await expect(actionsBtn).toBeVisible();
   await actionsBtn.hover();
@@ -562,7 +563,7 @@ test('SHIFT_REQUEST_EXPORT_01 - Export danh sách qua modal', async ({ page }) =
   // Step 2: Chọn Export
   // Expected: Modal chứa form export (nạp qua HTMX) hiển thị
   await exportItem.click();
-  await settle(page, 3000);
+  await choTrangOnDinh(page, 3000);
   const exportForm = page.locator('.oh-modal--show form').first();
   await expect(exportForm).toBeVisible({ timeout: 15000 });
 
@@ -576,52 +577,52 @@ test('SHIFT_REQUEST_EXPORT_01 - Export danh sách qua modal', async ({ page }) =
   }, { timeout: 10000, message: 'Modal Export phải có nút Export / form export / danh sách field' }).toBe(true);
 
   // Step 3: Đóng modal
-  await closeVisibleDialog(page);
+  await dongHopThoaiDangHien(page);
 });
 
 test('SHIFT_REQUEST_BULK_ACTIONS_01 - Bulk Approve/Reject qua Actions dropdown', async ({ page }) => {
   // Step 1: Tạo 2 Shift Request (một để Approve, một để Reject)
-  const toApprove = await createShiftRequestFixture(page, 'SHIFT_REQUEST_BULK_ACTIONS_01_APPROVE');
-  const toReject = await createShiftRequestFixture(page, 'SHIFT_REQUEST_BULK_ACTIONS_01_REJECT');
+  const toApprove = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_BULK_ACTIONS_01_APPROVE');
+  const toReject = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_BULK_ACTIONS_01_REJECT');
 
   // Step 2: Tích checkbox của request thứ nhất, chọn Actions > Approve Requests
-  await openShiftRequests(page);
-  let row = await findRequestRow(page, toApprove.fixture);
-  let checkbox = await firstVisible(row.locator('input.list-table-row'));
+  await moTrangYeuCauDoiCa(page);
+  let row = await timDongYeuCauDoiCa(page, toApprove.fixture);
+  let checkbox = await layPhanTuHienThiDauTien(row.locator('input.list-table-row'));
   if (!checkbox) {
     test.skip(true, 'Không tìm thấy checkbox của request vừa tạo');
     return;
   }
   await checkbox.check();
-  await runActionsMenuItem(page, /Approve Requests/i);
+  await chayMucMenuThaoTac(page, /Approve Requests/i);
 
   // Expected: Request thứ nhất có trạng thái Approved
-  await expect(await findRequestRow(page, toApprove.fixture)).toContainText(/Approved/i);
+  await expect(await timDongYeuCauDoiCa(page, toApprove.fixture)).toContainText(/Approved/i);
 
   // Step 3: Tích checkbox của request thứ hai, chọn Actions > Reject Requests
-  await openShiftRequests(page);
-  row = await findRequestRow(page, toReject.fixture);
-  checkbox = await firstVisible(row.locator('input.list-table-row'));
+  await moTrangYeuCauDoiCa(page);
+  row = await timDongYeuCauDoiCa(page, toReject.fixture);
+  checkbox = await layPhanTuHienThiDauTien(row.locator('input.list-table-row'));
   if (!checkbox) {
     test.skip(true, 'Không tìm thấy checkbox của request cần Reject');
     return;
   }
   await checkbox.check();
-  await runActionsMenuItem(page, /Reject Requests/i);
+  await chayMucMenuThaoTac(page, /Reject Requests/i);
 
   // Expected: Request thứ hai có trạng thái Canceled/Rejected
-  await expect(await findRequestRow(page, toReject.fixture)).toContainText(/Canceled|Cancelled|Rejected/i);
-  await doSearch(page, '');
+  await expect(await timDongYeuCauDoiCa(page, toReject.fixture)).toContainText(/Canceled|Cancelled|Rejected/i);
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_XSS_SEARCH_01 - Search với payload XSS không thực thi', async ({ page }) => {
   // Step 1: Mở danh sách và lắng nghe hộp thoại alert (nếu mã XSS chạy)
-  await openShiftRequests(page);
+  await moTrangYeuCauDoiCa(page);
   let dialogShown = false;
   page.once('dialog', async (dialog) => { dialogShown = true; await dialog.dismiss(); });
 
   // Step 2: Search bằng payload XSS
-  await doSearch(page, '<img src=x onerror="window.__xssTest=true">');
+  await thucHienTimKiem(page, '<img src=x onerror="window.__xssTest=true">');
 
   // Expected: Mã không thực thi, không có thẻ <img src="x"> được chèn, không có alert
   expect(await page.evaluate(() => window.__xssTest)).toBeUndefined();
@@ -629,23 +630,23 @@ test('SHIFT_REQUEST_XSS_SEARCH_01 - Search với payload XSS không thực thi',
   expect(dialogShown).toBe(false);
 
   // Step 3: Xóa nội dung Search
-  await doSearch(page, '');
+  await thucHienTimKiem(page, '');
 });
 
 test('SHIFT_REQUEST_PERSIST_RELOAD_01 - Dữ liệu còn sau reload', async ({ page }) => {
   // Step 1: Tạo Shift Request mới
-  const { fixture } = await createShiftRequestFixture(page, 'SHIFT_REQUEST_PERSIST_RELOAD_01');
+  const { fixture } = await taoDuLieuYeuCauDoiCa(page, 'SHIFT_REQUEST_PERSIST_RELOAD_01');
 
   // Step 2: Reload trang rồi mở lại tab Shift Requests
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await settle(page, 4000);
-  await openShiftRequests(page);
+  await choTrangOnDinh(page, 4000);
+  await moTrangYeuCauDoiCa(page);
 
   // Step 3: Search theo employee
   // Expected: Đúng request vừa tạo vẫn còn
-  await doSearch(page, fixture.employee);
-  expect(await rowsForShiftFixture(page, fixture).count(), 'Đúng request vừa tạo phải còn sau reload').toBeGreaterThan(0);
-  await doSearch(page, '');
+  await thucHienTimKiem(page, fixture.employee);
+  expect(await timDongTheoFixtureYeuCauDoiCa(page, fixture).count(), 'Đúng request vừa tạo phải còn sau reload').toBeGreaterThan(0);
+  await thucHienTimKiem(page, '');
 });
 
 
@@ -655,15 +656,15 @@ test('SHIFT_REQUEST_PERSIST_RELOAD_01 - Dữ liệu còn sau reload', async ({ p
 
 // Trước mỗi test: đăng nhập (timeout dài vì cleanup + retry ngày trong fixture cũng tính vào timeout)
 test.beforeEach(async ({ page }) => {
-  test.setTimeout(180000);
-  await ensureAuthenticated(page);
+  test.setTimeout(TEST_DATA.execution.shiftRequestTimeoutMs);
+  await damBaoDaDangNhap(page);
 });
 
 // Sau mỗi test: xóa các Shift Request đã tạo
 test.afterEach(async ({ page }) => {
   if (page.isClosed()) return;
   try {
-    await cleanupCreatedFixtures(page);
+    await donDepDuLieuTestDaTao(page);
   } catch (e) {
     if (!/Test ended|Target closed|has been closed/i.test(e.message)) console.warn('[afterEach]', e.message);
   }
@@ -671,14 +672,15 @@ test.afterEach(async ({ page }) => {
 
 
 /* ============================================================================
- *  HELPERS - CONSTANTS
+ *  HÀM HỖ TRỢ - CẤU HÌNH BẤT BIẾN
  * ========================================================================== */
 
-const MARKER_PREFIX = '[TC-SR]';
-const ROUTES = { requests: '/employee/requests/' };
-const LIST = '#shift-container.hlv-container';
+const MODULE_DATA = TEST_DATA.shiftRequest;
+const MARKER_PREFIX = MODULE_DATA.markerPrefix;
+const ROUTES = { requests: MODULE_DATA.route };
+const LIST = MODULE_DATA.listSelector;
 const SERVER_ERROR = /Internal Server Error|Traceback|502 Bad Gateway/i;
-const MAX_DATE_RETRIES = 6; // số lần đổi ngày khi bị báo trùng lịch
+const MAX_DATE_RETRIES = MODULE_DATA.maxDateRetries; // số lần đổi ngày khi bị báo trùng lịch
 
 // data-tab-id thực tế của các nút .requests-tab-btn
 const TABS = {
@@ -692,11 +694,11 @@ const NON_OPTION_TEXT = /^(choose|select|-{3,}|none|no results|loading|searching
 
 
 /* ============================================================================
- *  HELPERS - GENERIC UTILITIES
+ *  HÀM HỖ TRỢ - TIỆN ÍCH DÙNG CHUNG
  * ========================================================================== */
 
 /** Chờ htmx và network yên ổn. Bỏ qua <body> vì trang có thể để class htmx-request trên body. */
-async function settle(page, timeout = 6000) {
+async function choTrangOnDinh(page, timeout = TEST_DATA.execution.settleTimeoutMs) {
   await page.waitForFunction(
     () => !document.querySelector('.htmx-request:not(body), .htmx-swapping'),
     null, { timeout }
@@ -705,7 +707,7 @@ async function settle(page, timeout = 6000) {
 }
 
 /** Đếm phần tử đến khi số lượng không đổi giữa 2 lần đo liên tiếp. */
-async function stableCount(locator, iterations = 15, delay = 150) {
+async function demSoLuongOnDinh(locator, iterations = TEST_DATA.execution.stableCountIterations, delay = TEST_DATA.execution.stableCountDelayMs) {
   let prev = -1;
   for (let i = 0; i < iterations; i += 1) {
     const n = await locator.count();
@@ -717,7 +719,7 @@ async function stableCount(locator, iterations = 15, delay = 150) {
 }
 
 /** Trả về phần tử hiển thị đầu tiên trong locator (hoặc null). */
-async function firstVisible(locator) {
+async function layPhanTuHienThiDauTien(locator) {
   const count = await locator.count();
   for (let i = 0; i < count; i += 1) {
     if (await locator.nth(i).isVisible()) return locator.nth(i);
@@ -725,50 +727,68 @@ async function firstVisible(locator) {
   return null;
 }
 
-const toRegex = (value) => (value instanceof RegExp
+/**
+ * Giữ nguyên RegExp có sẵn hoặc chuyển chuỗi thành RegExp không phân biệt chữ hoa/chữ thường.
+ */
+const taoRegex = (value) => (value instanceof RegExp
   ? value
   : new RegExp(String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
-const normalizeText = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const pad2 = (n) => String(n).padStart(2, '0');
+/**
+ * Chuyển văn bản về chữ thường, thay các ký tự phân tách bằng khoảng trắng và cắt khoảng trắng dư để phục vụ so khớp.
+ */
+const chuanHoaVanBan = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/**
+ * Định dạng số thành chuỗi có ít nhất hai chữ số, ví dụ 4 thành “04”, dùng khi tạo ngày giờ theo chuẩn ISO.
+ */
+const dinhDangHaiChuSo = (n) => String(n).padStart(2, '0');
 
-function note(description) {
+/**
+ * Gắn ghi chú vào phần annotation của test hiện hành để lưu lại thông tin hỗ trợ chẩn đoán mà không làm thay đổi kết quả kiểm thử.
+ */
+function ghiChuHoTro(description) {
   test.info().annotations.push({ type: 'note', description });
 }
 
 /** Chuỗi duy nhất để đánh dấu dữ liệu của test: yyyymmdd-hhmmss-xxxxxx */
-function timestampSuffix() {
+function taoHauToThoiGian() {
   const now = new Date();
-  const date = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
-  const time = `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+  const date = `${now.getFullYear()}${dinhDangHaiChuSo(now.getMonth() + 1)}${dinhDangHaiChuSo(now.getDate())}`;
+  const time = `${dinhDangHaiChuSo(now.getHours())}${dinhDangHaiChuSo(now.getMinutes())}${dinhDangHaiChuSo(now.getSeconds())}`;
   return `${date}-${time}-${crypto.randomBytes(3).toString('hex')}`;
 }
-const fixtureMarker = (id, label = 'fixture') => `${MARKER_PREFIX} ${id} ${label} ${timestampSuffix()}`;
+/**
+ * Ghép tiền tố cấu hình, mã test, loại fixture và dấu thời gian để dễ nhận diện dữ liệu do kiểm thử tạo ra.
+ */
+const taoDauNhanDuLieuTest = (id, label = 'fixture') => `${MARKER_PREFIX} ${id} ${label} ${taoHauToThoiGian()}`;
 
 /** Ngày yyyy-mm-dd cách hôm nay `daysFromToday` ngày. */
-function relativeDateIso(daysFromToday = 0) {
+function taoNgayISOTheoKhoangNgay(daysFromToday = 0) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + daysFromToday);
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return `${date.getFullYear()}-${dinhDangHaiChuSo(date.getMonth() + 1)}-${dinhDangHaiChuSo(date.getDate())}`;
 }
 
 /** Cộng thêm `days` ngày vào một ngày yyyy-mm-dd. */
-function addDaysIso(iso, days) {
+function congNgayTheoISO(iso, days) {
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return `${d.getFullYear()}-${dinhDangHaiChuSo(d.getMonth() + 1)}-${dinhDangHaiChuSo(d.getDate())}`;
 }
 
 /**
  * Khoảng ngày ngẫu nhiên RẤT XA (150 → ~2150 ngày sau hôm nay) để không trùng với các request
  * Approved của dữ liệu mẫu (kéo dài tới ~12/2026) hay fixture còn sót lại.
  */
-function randomRange(spanDays = 3) {
-  const start = 150 + crypto.randomInt(0, 2000);
-  return { date: relativeDateIso(start), till: relativeDateIso(start + spanDays) };
+function taoKhoangNgayNgauNhien(spanDays = MODULE_DATA.randomDate.defaultSpanDays) {
+  const start = MODULE_DATA.randomDate.minimumDaysAhead + crypto.randomInt(0, MODULE_DATA.randomDate.additionalDaysRange);
+  return { date: taoNgayISOTheoKhoangNgay(start), till: taoNgayISOTheoKhoangNgay(start + spanDays) };
 }
 
-function registerFixture(page, fixture) {
+/**
+ * Lưu fixture vào danh sách gắn với page để hook afterEach có thể tìm và dọn dữ liệu đã tạo.
+ */
+function dangKyDuLieuTest(page, fixture) {
   if (!Array.isArray(page.__tcFixtures)) page.__tcFixtures = [];
   page.__tcFixtures.push(fixture);
   return fixture;
@@ -776,13 +796,13 @@ function registerFixture(page, fixture) {
 
 
 /* ============================================================================
- *  HELPERS - AUTH & MODAL
+ *  HÀM HỖ TRỢ - ĐĂNG NHẬP & MODAL
  * ========================================================================== */
 
 /** Vào trang chủ; nếu bị đẩy về login thì đăng nhập (user/pass lấy từ ENV hoặc từ text trên trang demo). */
-async function ensureAuthenticated(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await settle(page, 4000);
+async function damBaoDaDangNhap(page) {
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: TEST_DATA.execution.navigationTimeoutMs });
+  await choTrangOnDinh(page, 4000);
   if (!/login/i.test(new URL(page.url()).pathname)) return;
 
   let username = process.env.HORILLA_USER || process.env.HORILLA_USERNAME;
@@ -799,13 +819,13 @@ async function ensureAuthenticated(page) {
   await page.getByLabel(/username/i).or(page.locator('input[name="username"], input[type="email"]')).first().fill(username);
   await page.getByLabel(/password/i).or(page.locator('input[name="password"], input[type="password"]')).first().fill(password);
   await page.getByRole('button', { name: /sign in|log in|login/i }).click();
-  await page.waitForURL((url) => !/login/i.test(url.pathname), { timeout: 45000, waitUntil: 'commit' });
-  await settle(page, 4000);
+  await page.waitForURL((url) => !/login/i.test(url.pathname), { timeout: TEST_DATA.execution.loginTimeoutMs, waitUntil: 'commit' });
+  await choTrangOnDinh(page, 4000);
 }
 
 /** Chờ modal #genericModal đóng (trả về true nếu đóng trong thời gian cho phép). */
-async function waitForModalClose(page, timeout = 15000) {
-  await settle(page, 2000);
+async function choHopThoaiDong(page, timeout = 15000) {
+  await choTrangOnDinh(page, 2000);
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const isOpen = await page.evaluate(() => {
@@ -819,22 +839,25 @@ async function waitForModalClose(page, timeout = 15000) {
 }
 
 /** Vùng chứa form: modal đang hiển thị (ưu tiên cái mở sau cùng), nếu không có thì dialog/page. */
-async function findFormScope(page) {
+async function timPhamViBieuMau(page) {
   const modals = page.locator('.oh-modal--show');
   const n = await modals.count();
   for (let i = n - 1; i >= 0; i -= 1) {
     if (await modals.nth(i).isVisible()) return modals.nth(i);
   }
-  const dialog = await firstVisible(page.locator('[role="dialog"]:visible'));
+  const dialog = await layPhanTuHienThiDauTien(page.locator('[role="dialog"]:visible'));
   return dialog || page;
 }
 
-async function closeVisibleDialog(page) {
+/**
+ * Đóng hộp thoại hoặc popup đang mở theo cách an toàn; hàm bỏ qua trường hợp phần tử đã biến mất trong lúc trang cập nhật.
+ */
+async function dongHopThoaiDangHien(page) {
   const modal = page.locator('#genericModal.oh-modal--show');
   if (await modal.count() && await modal.first().isVisible().catch(() => false)) {
-    const closeBtn = await firstVisible(modal.locator(
+    const closeBtn = await layPhanTuHienThiDauTien(modal.locator(
       '[aria-label="Close"], .oh-modal__close, button[title="Close"], button:has-text("Cancel"), button:has-text("Discard")'
-    )) || await firstVisible(modal.getByRole('button', { name: /close|cancel|discard|×/i }));
+    )) || await layPhanTuHienThiDauTien(modal.getByRole('button', { name: /close|cancel|discard|×/i }));
     if (closeBtn) await closeBtn.click().catch(() => {});
     else await page.keyboard.press('Escape').catch(() => {});
     await modal.first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
@@ -853,7 +876,7 @@ async function closeVisibleDialog(page) {
 
 
 /* ============================================================================
- *  HELPERS - FORM FIELDS
+ *  HÀM HỖ TRỢ - TRƯỜNG BIỂU MẪU
  * ========================================================================== */
 
 /**
@@ -861,20 +884,20 @@ async function closeVisibleDialog(page) {
  * Ưu tiên selector (name=...) vì nhiều <label class="oh-label"> không có for= nên getByLabel không khớp,
  * còn placeholder*= dễ khớp nhầm (vd "Requested Date" khớp cả "Requested Date From").
  */
-async function findField(scope, aliases, selectors = []) {
+async function timTruongBieuMau(scope, aliases, selectors = []) {
   for (const selector of selectors) {
-    const field = await firstVisible(scope.locator(selector));
+    const field = await layPhanTuHienThiDauTien(scope.locator(selector));
     if (field) return field;
   }
   for (const alias of aliases) {
-    const locator = scope.getByLabel(toRegex(alias));
-    const field = await firstVisible(locator);
+    const locator = scope.getByLabel(taoRegex(alias));
+    const field = await layPhanTuHienThiDauTien(locator);
     if (field) return field;
     if (await locator.count()) return locator.first();
   }
   for (const alias of aliases) {
     const esc = String(alias).replace(/"/g, '\\"');
-    const field = await firstVisible(scope.locator(
+    const field = await layPhanTuHienThiDauTien(scope.locator(
       `input[placeholder*="${esc}" i], textarea[placeholder*="${esc}" i], input[aria-label*="${esc}" i]`
     ));
     if (field) return field;
@@ -883,8 +906,8 @@ async function findField(scope, aliases, selectors = []) {
 }
 
 /** Điền giá trị vào input/textarea; riêng Description/Comment/Note có thể là editor contenteditable. */
-async function fillField(scope, aliases, value, selectors = []) {
-  const field = await findField(scope, aliases, selectors);
+async function dienTruongBieuMau(scope, aliases, value, selectors = []) {
+  const field = await timTruongBieuMau(scope, aliases, selectors);
   const text = String(value);
 
   if (field && await field.isVisible().catch(() => false)) {
@@ -897,10 +920,10 @@ async function fillField(scope, aliases, value, selectors = []) {
     return field;
   }
 
-  const editor = await firstVisible(scope.locator(
-    '.note-editor .note-editable[contenteditable="true"], .note-editable[contenteditable="true"], [contenteditable="true"]'
+  const editor = await layPhanTuHienThiDauTien(scope.locator(
+    '.ghiChuHoTro-editor .ghiChuHoTro-editable[contenteditable="true"], .ghiChuHoTro-editable[contenteditable="true"], [contenteditable="true"]'
   ));
-  if (editor && aliases.some((alias) => /description|comment|note/i.test(String(alias)))) {
+  if (editor && aliases.some((alias) => /description|comment|ghiChuHoTro/i.test(String(alias)))) {
     await editor.fill(text);
     return editor;
   }
@@ -910,9 +933,9 @@ async function fillField(scope, aliases, value, selectors = []) {
 }
 
 /** Bật checkbox/radio (hoặc click label) của toggle. */
-async function clickToggle(scope, aliases) {
+async function bamCongTac(scope, aliases) {
   for (const alias of aliases) {
-    const field = await firstVisible(scope.getByLabel(toRegex(alias)));
+    const field = await layPhanTuHienThiDauTien(scope.getByLabel(taoRegex(alias)));
     if (field) {
       const type = await field.getAttribute('type');
       if (type === 'checkbox' || type === 'radio') {
@@ -922,7 +945,7 @@ async function clickToggle(scope, aliases) {
       }
       return field;
     }
-    const label = await firstVisible(scope.getByText(toRegex(alias), { exact: false }));
+    const label = await layPhanTuHienThiDauTien(scope.getByText(taoRegex(alias), { exact: false }));
     if (label) {
       await label.click();
       return label;
@@ -932,14 +955,14 @@ async function clickToggle(scope, aliases) {
 }
 
 /** Bấm control (button/link/menuitem/title/text) theo tên. */
-async function clickByName(scope, names, options = {}) {
+async function bamTheoTen(scope, names, options = {}) {
   const roles = options.roles || ['button', 'link', 'menuitem'];
   const allowText = options.allowText !== false;
   for (const name of names) {
-    const pattern = toRegex(name);
+    const pattern = taoRegex(name);
 
     for (const role of roles) {
-      const item = await firstVisible(scope.getByRole(role, { name: pattern }));
+      const item = await layPhanTuHienThiDauTien(scope.getByRole(role, { name: pattern }));
       if (item && await item.isEnabled()) { await item.click(); return item; }
     }
 
@@ -955,7 +978,7 @@ async function clickByName(scope, names, options = {}) {
     }
 
     if (allowText) {
-      const item = await firstVisible(scope.getByText(pattern, { exact: false }));
+      const item = await layPhanTuHienThiDauTien(scope.getByText(pattern, { exact: false }));
       if (item && await item.isEnabled()) { await item.click(); return item; }
     }
   }
@@ -964,10 +987,13 @@ async function clickByName(scope, names, options = {}) {
 
 
 /* ============================================================================
- *  HELPERS - SELECT / SELECT2
+ *  HÀM HỖ TRỢ - SELECT / SELECT2
  * ========================================================================== */
 
-async function closeOpenSelect2(page) {
+/**
+ * Đóng dropdown Select2 đang mở trước khi thao tác tiếp để tránh chọn nhầm option của widget khác.
+ */
+async function dongDanhSachSelect2(page) {
   const open = page.locator('.select2-container--open');
   if (await open.count()) {
     await page.keyboard.press('Escape').catch(() => {});
@@ -975,7 +1001,10 @@ async function closeOpenSelect2(page) {
   }
 }
 
-async function optionTexts(selectLocator) {
+/**
+ * Đọc nhãn của các option trong select để chọn theo thông tin đang thực sự có trên trang.
+ */
+async function docNoiDungTuyChon(selectLocator) {
   return selectLocator.locator('option').evaluateAll((options) => options.map((option) => ({
     text: (option.textContent || '').trim(),
     value: option.value,
@@ -984,7 +1013,7 @@ async function optionTexts(selectLocator) {
 }
 
 /** Option đầu tiên dùng được (có value, không disabled, không phải placeholder, không bị loại trừ, khớp text mong muốn). */
-function usableOption(options, desiredText = '', excluded = []) {
+function locTuyChonHopLe(options, desiredText = '', excluded = []) {
   const desired = String(desiredText || '').trim().toLowerCase();
   return options.find((option) => {
     const text = String(option.text || '').trim();
@@ -996,9 +1025,9 @@ function usableOption(options, desiredText = '', excluded = []) {
 }
 
 /** Tìm select/combobox theo metadata (id, name, aria-label, placeholder, title, label) khi không tìm được bằng label thường. */
-async function findControlByMetadata(scope, aliases) {
+async function timDieuKhienTheoMetadata(scope, aliases) {
   const controls = scope.locator('select, [role="combobox"], [aria-haspopup="listbox"]');
-  const aliasesNormalized = aliases.map(normalizeText).filter(Boolean);
+  const aliasesNormalized = aliases.map(chuanHoaVanBan).filter(Boolean);
   const total = await controls.count();
   for (let index = 0; index < total; index += 1) {
     const candidate = controls.nth(index);
@@ -1007,28 +1036,28 @@ async function findControlByMetadata(scope, aliases) {
       return [el.id, el.getAttribute('name'), el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('title'), ...labels]
         .filter(Boolean).join(' ');
     });
-    if (aliasesNormalized.some((alias) => normalizeText(metadata).includes(alias))) return candidate;
+    if (aliasesNormalized.some((alias) => chuanHoaVanBan(metadata).includes(alias))) return candidate;
   }
   return null;
 }
 
 /** Widget hiển thị tương ứng với <select> bị select2 ẩn. */
-async function widgetForHiddenSelect(scope, field) {
+async function timWidgetChoSelectAn(scope, field) {
   const id = await field.getAttribute('id');
   if (id) {
     const safeId = id.replace(/([^a-zA-Z0-9_-])/g, '\\$1');
-    const widget = await firstVisible(scope.locator(`#select2-${safeId}-container`));
+    const widget = await layPhanTuHienThiDauTien(scope.locator(`#select2-${safeId}-container`));
     if (widget) return widget;
   }
-  const sibling = await firstVisible(field.locator('xpath=following-sibling::*[1]'));
+  const sibling = await layPhanTuHienThiDauTien(field.locator('xpath=following-sibling::*[1]'));
   if (sibling) return sibling;
-  return firstVisible(field.locator('xpath=..').locator('[role="combobox"], .select2-selection, [aria-haspopup="listbox"]'));
+  return layPhanTuHienThiDauTien(field.locator('xpath=..').locator('[role="combobox"], .select2-selection, [aria-haspopup="listbox"]'));
 }
 
 /** Chọn option cho <select> thường (hiển thị). Trả về text đã chọn. */
-async function selectNativeOption(field, aliases, desired, excluded) {
-  const all = await optionTexts(field);
-  const candidate = usableOption(all, desired, excluded);
+async function chonTuyChonSelectThuong(field, aliases, desired, excluded) {
+  const all = await docNoiDungTuyChon(field);
+  const candidate = locTuyChonHopLe(all, desired, excluded);
   if (!candidate) {
     throw new Error(`Select ${aliases.join('/')} không có option phù hợp. Giá trị hiện có: ${all.map((item) => item.text).join(' | ')}`);
   }
@@ -1043,12 +1072,12 @@ async function selectNativeOption(field, aliases, desired, excluded) {
 }
 
 /** Chọn option qua widget select2 (mở dropdown, gõ tìm nếu có text mong muốn, click option đầu tiên phù hợp). */
-async function selectViaSelect2(page, scope, field, aliases, desired, excluded) {
-  let widget = await widgetForHiddenSelect(scope, field);
+async function chonTuyChonBangSelect2(page, scope, field, aliases, desired, excluded) {
+  let widget = await timWidgetChoSelectAn(scope, field);
   if (!widget && await field.isVisible()) widget = field;
   if (!widget) throw new Error(`Không tìm thấy widget hiển thị cho ${aliases.join('/')}.`);
 
-  await closeOpenSelect2(page);
+  await dongDanhSachSelect2(page);
   await widget.scrollIntoViewIfNeeded();
   await widget.click();
   await page.locator('.select2-container--open').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
@@ -1058,7 +1087,7 @@ async function selectViaSelect2(page, scope, field, aliases, desired, excluded) 
     '.select2-container--open .select2-results__option:not(.select2-results__message):not(.loading-results):visible');
   const waitOptions = () => pickable().first().waitFor({ state: 'visible', timeout: 7000 }).catch(() => null);
 
-  const search = await firstVisible(page.locator(
+  const search = await layPhanTuHienThiDauTien(page.locator(
     '.select2-container--open input.select2-search__field, .select2-container--open input[role="searchbox"], .select2-dropdown input.select2-search__field'
   ));
   if (search && desired) await search.fill(desired);
@@ -1082,7 +1111,7 @@ async function selectViaSelect2(page, scope, field, aliases, desired, excluded) 
   }
 
   const visibleTexts = await optionLocator.allInnerTexts().catch(() => []);
-  await closeOpenSelect2(page);
+  await dongDanhSachSelect2(page);
   throw new Error(`Dropdown ${aliases.join('/')} không có lựa chọn phù hợp cho "${desired}". Các option thấy được: ${visibleTexts.join(' | ')}`);
 }
 
@@ -1091,10 +1120,10 @@ async function selectViaSelect2(page, scope, field, aliases, desired, excluded) 
  * options: { selectors | extraSelectors, text (option mong muốn), exclude, allowFirstWidget }
  * Trả về text của option đã chọn.
  */
-async function selectWidgetOption(page, scope, aliases, options = {}) {
+async function chonTuyChonWidget(page, scope, aliases, options = {}) {
   const selectors = options.extraSelectors || options.selectors || [];
-  let field = await findField(scope, aliases, selectors);
-  if (!field && options.allowFirstWidget) field = await findControlByMetadata(scope, aliases);
+  let field = await timTruongBieuMau(scope, aliases, selectors);
+  if (!field && options.allowFirstWidget) field = await timDieuKhienTheoMetadata(scope, aliases);
   if (!field) throw new Error(`Không tìm thấy trường chọn ${aliases.join('/')}.`);
 
   const tagName = await field.evaluate((el) => el.tagName.toLowerCase());
@@ -1102,21 +1131,21 @@ async function selectWidgetOption(page, scope, aliases, options = {}) {
   const excluded = options.exclude || [];
 
   if (tagName === 'select' && await field.isVisible()) {
-    return selectNativeOption(field, aliases, desired, excluded);
+    return chonTuyChonSelectThuong(field, aliases, desired, excluded);
   }
-  return selectViaSelect2(page, scope, field, aliases, desired, excluded);
+  return chonTuyChonBangSelect2(page, scope, field, aliases, desired, excluded);
 }
 
 
 /* ============================================================================
- *  HELPERS - SUBMIT FORM / CONFIRM DIALOG
+ *  HÀM HỖ TRỢ - GỬI BIỂU MẪU / XÁC NHẬN
  * ========================================================================== */
 
 /**
  * Chọn nút submit: ưu tiên nút chính (Save/Update/Create...).
  * Một số form Horilla có cả "Save" và "Save And Add Another"; chọn nút đầu theo DOM có thể giữ modal mở.
  */
-async function pickSubmitControl(form, scope) {
+async function timNutGuiBieuMau(form, scope) {
   const controls = form.locator(
     'button[type="submit"]:not([disabled]), input[type="submit"]:not([disabled]), button:not([type]):not([disabled])');
   const candidates = [];
@@ -1138,7 +1167,7 @@ async function pickSubmitControl(form, scope) {
     control = candidates.find((item) => !/add another/i.test(item.label))?.candidate || candidates[0]?.candidate || null;
   }
   if (!control) {
-    control = await firstVisible(scope.getByRole('button', { name: /^(save|submit|create|update|schedule|confirm|request|apply)$/i }));
+    control = await layPhanTuHienThiDauTien(scope.getByRole('button', { name: /^(save|submit|create|update|schedule|confirm|request|apply)$/i }));
   }
   return control;
 }
@@ -1147,8 +1176,8 @@ async function pickSubmitControl(form, scope) {
  * Gửi form trong modal.
  * Trả về { validBeforeSubmit, modalClosed, validationMessages[] }.
  */
-async function submitForm(page, scope) {
-  const form = await firstVisible(scope.locator('form'));
+async function guiBieuMau(page, scope) {
+  const form = await layPhanTuHienThiDauTien(scope.locator('form'));
   if (!form) throw new Error('Không tìm thấy form đang hiển thị để gửi.');
 
   // Form tạo/sửa gửi POST; không bắt nhầm các GET (select2 ajax, polling thông báo)
@@ -1160,7 +1189,7 @@ async function submitForm(page, scope) {
     }, { timeout: 15000 }).catch(() => null)
     : null;
 
-  const submitControl = await pickSubmitControl(form, scope);
+  const submitControl = await timNutGuiBieuMau(form, scope);
   if (submitControl && await submitControl.isEnabled().catch(() => false)) {
     await submitControl.click();
   } else {
@@ -1171,7 +1200,7 @@ async function submitForm(page, scope) {
   }
 
   if (sendPromise) await sendPromise;
-  await settle(page, 5000);
+  await choTrangOnDinh(page, 5000);
 
   // Trang HTML có nhiều phần tử modal trùng ID nên chỉ coi là "chưa đóng" khi modal đang hiển thị CÓ form
   const modalClosed = await page.evaluate(() => !Array.from(document.querySelectorAll('.oh-modal--show'))
@@ -1190,7 +1219,7 @@ async function submitForm(page, scope) {
  * Xử lý hộp thoại xác nhận (native / SweetAlert2 / modal htmx).
  * Trả về 'native' | 'swal' | 'htmx' | 'none'.
  */
-async function performConfirm(page, accept = true) {
+async function xuLyXacNhan(page, accept = true) {
   const swal = page.locator('.swal2-popup');
   const htmxModal = page.locator('#deleteConfirmation.oh-modal--show, .oh-modal--show:has(#deleteConfirmationBody)');
 
@@ -1217,7 +1246,7 @@ async function performConfirm(page, accept = true) {
   } else if (mode === 'htmx') {
     const body = page.locator('#deleteConfirmationBody');
     if (accept) {
-      const confirmBtn = await firstVisible(body.getByRole('button', { name: /confirm|delete|yes|ok|remove/i }));
+      const confirmBtn = await layPhanTuHienThiDauTien(body.getByRole('button', { name: /confirm|delete|yes|ok|remove/i }));
       if (confirmBtn) {
         await confirmBtn.click();
       } else {
@@ -1225,27 +1254,27 @@ async function performConfirm(page, accept = true) {
         if (await submit.isVisible().catch(() => false)) await submit.click();
       }
     } else {
-      const cancelBtn = await firstVisible(body.getByRole('button', { name: /cancel|close|no/i }));
+      const cancelBtn = await layPhanTuHienThiDauTien(body.getByRole('button', { name: /cancel|close|no/i }));
       if (cancelBtn) await cancelBtn.click();
       else await page.keyboard.press('Escape');
     }
     await page.locator('#deleteConfirmation').first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
   }
 
-  await settle(page, 3000);
+  await choTrangOnDinh(page, 3000);
   return mode || 'none';
 }
 
 /** Bấm nút (có hộp thoại xác nhận) rồi xử lý hộp thoại + chờ cập nhật. */
-async function clickAndConfirm(page, button, accept = true) {
-  const confirmPromise = performConfirm(page, accept);
+async function bamVaXacNhan(page, button, accept = true) {
+  const confirmPromise = xuLyXacNhan(page, accept);
   await button.click();
   await confirmPromise;
-  await settle(page, 3000);
+  await choTrangOnDinh(page, 3000);
 }
 
 /** Mở menu Actions (hover) và chọn 1 mục (có xác nhận). */
-async function runActionsMenuItem(page, itemName, { confirm = true } = {}) {
+async function chayMucMenuThaoTac(page, itemName, { confirm = true } = {}) {
   const actionsBtn = page.locator('button').filter({ hasText: /^\s*Actions\s*$/ }).first();
   await expect(actionsBtn).toBeVisible();
   const item = page.locator('.dropdown-content a').filter({ hasText: itemName }).first();
@@ -1253,27 +1282,30 @@ async function runActionsMenuItem(page, itemName, { confirm = true } = {}) {
   if (!(await item.isVisible().catch(() => false))) await actionsBtn.click();
   await expect(item).toBeVisible({ timeout: 5000 });
 
-  const confirmPromise = confirm ? performConfirm(page, true) : null;
+  const confirmPromise = confirm ? xuLyXacNhan(page, true) : null;
   await item.click();
   if (confirmPromise) await confirmPromise;
-  await settle(page, 3000);
+  await choTrangOnDinh(page, 3000);
 }
 
 
 /* ============================================================================
- *  HELPERS - PAGE NAVIGATION (trang Requests dạng tab)
+ *  HÀM HỖ TRỢ - ĐIỀU HƯỚNG TRANG REQUESTS DẠNG TAB
  * ========================================================================== */
 
-async function openRequestsTab(page, tabId) {
+/**
+ * Mở tab Requests theo tab ID rồi chờ nội dung tab hiển thị ổn định.
+ */
+async function moTabYeuCau(page, tabId) {
   await page.goto(ROUTES.requests, { waitUntil: 'domcontentloaded' });
-  await settle(page, 4000);
+  await choTrangOnDinh(page, 4000);
 
   const tab = page.locator(`.requests-tab-btn[data-tab-id="${tabId}"]`);
   await expect(tab).toBeVisible({ timeout: 20000 });
   const isActive = await tab.evaluate((el) => el.classList.contains('oh-tabs__tab--active'));
   if (!isActive) {
     await tab.click();
-    await settle(page, 4000);
+    await choTrangOnDinh(page, 4000);
   }
   await expect(tab).toHaveClass(/oh-tabs__tab--active/);
   await expect(page.locator('body')).not.toContainText(SERVER_ERROR);
@@ -1283,16 +1315,16 @@ async function openRequestsTab(page, tabId) {
  * Mở tab Shift Requests. Chuỗi HTMX tab → shift-nav → list-shift-request đôi khi không load
  * (server demo chậm) → thử lại tối đa 3 lần, mỗi lần goto lại trang.
  */
-async function openShiftRequests(page) {
+async function moTrangYeuCauDoiCa(page) {
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await openRequestsTab(page, TABS.shiftRequest);
+      await moTabYeuCau(page, TABS.shiftRequest);
       const timeout = attempt === 2 ? 30000 : 15000;
       await expect(page.locator('a[hx-get="/shift-request/"]').first()).toBeVisible({ timeout });
       await expect(page.locator('#filterFormlistContainer input[name="search"]')).toBeVisible({ timeout: 20000 });
       await expect(page.locator(LIST).first()).toBeVisible({ timeout: 20000 });
-      await settle(page, 2000);
+      await choTrangOnDinh(page, 2000);
       return;
     } catch (e) {
       lastError = e;
@@ -1301,19 +1333,22 @@ async function openShiftRequests(page) {
   throw lastError;
 }
 
-async function openShiftAllocations(page) {
-  await openRequestsTab(page, TABS.shiftAllocation);
+/**
+ * Chuyển đến tab Shift Allocations trong trang Requests.
+ */
+async function moTrangPhanBoCa(page) {
+  await moTabYeuCau(page, TABS.shiftAllocation);
   await expect(page.getByText(/Shift Allocations/i).first()).toBeVisible({ timeout: 20000 });
-  await settle(page, 2000);
+  await choTrangOnDinh(page, 2000);
 }
 
 /** Bấm Create và chờ modal chứa form hiển thị. */
-async function openCreateForm(page) {
-  await closeVisibleDialog(page);
+async function moBieuMauTaoMoi(page) {
+  await dongHopThoaiDangHien(page);
   const createLink = page.locator('a[hx-get="/shift-request/"]').first();
   if (await createLink.count()) await createLink.click();
-  else await clickByName(page, ['Create', 'Add'], { roles: ['button', 'link'] });
-  await settle(page, 3000);
+  else await bamTheoTen(page, ['Create', 'Add'], { roles: ['button', 'link'] });
+  await choTrangOnDinh(page, 3000);
 
   await expect.poll(async () => page.evaluate(() => {
     const modal = document.querySelector('#genericModal');
@@ -1321,7 +1356,7 @@ async function openCreateForm(page) {
     return !!(modal && modal.classList.contains('oh-modal--show') && body && body.querySelector('form'));
   }), { timeout: 15000 }).toBe(true);
 
-  const form = await findFormScope(page);
+  const form = await timPhamViBieuMau(page);
   await expect(form).toBeVisible();
   await expect(form.locator('form').first()).toBeVisible({ timeout: 10000 });
   return form;
@@ -1329,15 +1364,19 @@ async function openCreateForm(page) {
 
 
 /* ============================================================================
- *  HELPERS - ROWS / SEARCH
+ *  HÀM HỖ TRỢ - DÒNG DỮ LIỆU VÀ TÌM KIẾM
  *  (đồng bộ: trả về Locator, KHÔNG async → `.count()` gọi trực tiếp được)
  * ========================================================================== */
 
-const shiftRows = (page) => page.locator(`${LIST} table tbody tr[data-instance-id]`);
+/**
+ * Trả về locator các dòng Shift Request có data-instance-id để nhận diện từng bản ghi.
+ */
+const layDongYeuCauDoiCa = (page) => page.locator(`${LIST} table tbody tr[data-instance-id]`);
 
 /** Các dòng khớp fixture: employee + requested date + requested till + shift. */
-function rowsForShiftFixture(page, fixture) {
-  let rows = shiftRows(page);
+/** Tìm các dòng Shift Request khớp với fixture dựa trên nhân viên, ca, ngày và marker đã ghi nhận. */
+function timDongTheoFixtureYeuCauDoiCa(page, fixture) {
+  let rows = layDongYeuCauDoiCa(page);
   if (fixture.employee) rows = rows.filter({ hasText: fixture.employee });
   if (fixture.requestedDate) rows = rows.filter({ hasText: fixture.requestedDate });
   if (fixture.requestedTill) rows = rows.filter({ hasText: fixture.requestedTill });
@@ -1346,21 +1385,24 @@ function rowsForShiftFixture(page, fixture) {
 }
 
 /** Nút thao tác trong dòng, chỉ lấy nút đang bật (Approve đã duyệt → .oh-btn--disabled; Edit/Delete → <button disabled>). */
-const rowButton = (row, title) => row.locator(`[title="${title}"]:not([disabled]):not(.oh-btn--disabled)`).first();
+const timNutTrongDong = (row, title) => row.locator(`[title="${title}"]:not([disabled]):not(.oh-btn--disabled)`).first();
 
-async function searchInput(page) {
-  const scoped = await firstVisible(page.locator('#filterFormlistContainer input[name="search"]'));
+/**
+ * Tìm đúng ô tìm kiếm đang hiển thị, tránh chọn nhầm input nằm trong panel lọc đang ẩn.
+ */
+async function timOTimKiem(page) {
+  const scoped = await layPhanTuHienThiDauTien(page.locator('#filterFormlistContainer input[name="search"]'));
   if (scoped) return scoped;
-  const byName = await firstVisible(page.locator('input[name="search"]'));
+  const byName = await layPhanTuHienThiDauTien(page.locator('input[name="search"]'));
   if (byName) return byName;
-  const byPlaceholder = await firstVisible(page.locator('input[placeholder*="search" i]'));
+  const byPlaceholder = await layPhanTuHienThiDauTien(page.locator('input[placeholder*="search" i]'));
   if (byPlaceholder) return byPlaceholder;
   throw new Error('Không tìm thấy ô Search.');
 }
 
 /** Search: điền từ khóa rồi submit form (chờ đúng response GET của endpoint form). */
-async function doSearch(page, term) {
-  const input = await searchInput(page);
+async function thucHienTimKiem(page, term) {
+  const input = await timOTimKiem(page);
   const form = input.locator('xpath=ancestor::form[1]');
   const endpoint = await form.getAttribute('hx-get');
   const expectedPath = endpoint ? new URL(endpoint, page.url()).pathname : null;
@@ -1376,14 +1418,14 @@ async function doSearch(page, term) {
     else formElement.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
   await listResponse;
-  await settle(page, 5000);
+  await choTrangOnDinh(page, 5000);
   await expect(page.locator(LIST).first()).toBeVisible({ timeout: 10000 });
 }
 
 /** Search theo employee của fixture rồi trả về dòng khớp đầy đủ (employee, shift, ngày). */
-async function findRequestRow(page, fixture) {
-  await doSearch(page, fixture.employee || '');
-  const rows = rowsForShiftFixture(page, fixture);
+async function timDongYeuCauDoiCa(page, fixture) {
+  await thucHienTimKiem(page, fixture.employee || '');
+  const rows = timDongTheoFixtureYeuCauDoiCa(page, fixture);
   if (!(await rows.count())) {
     throw new Error(`Không tìm thấy đúng dòng Shift Request: Employee=${fixture.employee}, Shift=${fixture.shift}, `
       + `Requested Date=${fixture.requestedDate}, Requested Till=${fixture.requestedTill || 'Permanent'}.`);
@@ -1393,10 +1435,13 @@ async function findRequestRow(page, fixture) {
 
 
 /* ============================================================================
- *  HELPERS - FILTER
+ *  HÀM HỖ TRỢ - BỘ LỌC
  * ========================================================================== */
 
-async function openFilterPanel(page) {
+/**
+ * Mở panel Filter và chờ panel sẵn sàng tương tác trước khi chọn điều kiện lọc.
+ */
+async function moBangLoc(page) {
   await page.locator('#modernFilterTrigger').click();
   const panel = page.locator('#modernFilterPanel');
   await expect(panel).toHaveClass(/oh-filter-panel--open/, { timeout: 5000 });
@@ -1404,42 +1449,45 @@ async function openFilterPanel(page) {
   return panel;
 }
 
-async function applyFilter(page) {
-  await page.locator('#applyFilter').click();
+/**
+ * Bấm Apply và chờ panel đóng cũng như danh sách được tải lại theo điều kiện lọc.
+ */
+async function apDungBoLoc(page) {
+  await page.locator('#apDungBoLoc').click();
   await expect(page.locator('#modernFilterPanel')).not.toHaveClass(/oh-filter-panel--open/, { timeout: 5000 });
-  await settle(page, 5000);
+  await choTrangOnDinh(page, 5000);
 }
 
 /** Dọn bộ lọc (status/date…) để không ảnh hưởng bước sau & cleanup. */
-async function resetFilters(page) {
+async function datLaiBoLoc(page) {
   try {
-    const panel = await openFilterPanel(page);
+    const panel = await moBangLoc(page);
     await panel.locator('.oh-filter-panel__clear').click();
-    await settle(page, 4000);
+    await choTrangOnDinh(page, 4000);
     if (await page.locator('#modernFilterPanel.oh-filter-panel--open').count()) {
       await page.locator('#modernFilterPanel .oh-filter-panel__close').click();
     }
   } catch (e) {
-    console.warn('[resetFilters]', e.message);
+    console.warn('[datLaiBoLoc]', e.message);
   }
 }
 
 /** Chọn quick filter theo trạng thái (nút trạng thái; nếu không có thì chọn Status trong panel Filter). */
-async function selectRequestQuickFilter(page, label) {
-  const button = page.locator('.oh-row-status-indication').filter({ hasText: toRegex(label) }).first();
+async function chonBoLocNhanhYeuCau(page, label) {
+  const button = page.locator('.oh-row-status-indication').filter({ hasText: taoRegex(label) }).first();
   if (await button.count()) {
     await button.click();
-    await settle(page, 3000);
+    await choTrangOnDinh(page, 3000);
     return;
   }
-  const panel = await openFilterPanel(page);
-  await selectWidgetOption(page, panel, ['Status'], { text: label, selectors: ['select[name="status"]'] });
-  await applyFilter(page);
+  const panel = await moBangLoc(page);
+  await chonTuyChonWidget(page, panel, ['Status'], { text: label, selectors: ['select[name="status"]'] });
+  await apDungBoLoc(page);
 }
 
 
 /* ============================================================================
- *  HELPERS - FIXTURE (dữ liệu test tạo ra & dọn dẹp)
+ *  HÀM HỖ TRỢ - DỮ LIỆU KIỂM THỬ (dữ liệu test tạo ra & dọn dẹp)
  * ========================================================================== */
 
 /**
@@ -1448,40 +1496,40 @@ async function selectRequestQuickFilter(page, label) {
  * Nếu bị báo "already exists" (trùng với request Approved sẵn có trong dữ liệu demo dùng chung)
  * thì đổi sang khoảng ngày khác và gửi lại (tối đa MAX_DATE_RETRIES lần).
  */
-async function createShiftRequestFixture(page, id, options = {}) {
-  const marker = fixtureMarker(id, 'shift-request');
-  await openShiftRequests(page);
-  const fixture = registerFixture(page, {
+async function taoDuLieuYeuCauDoiCa(page, id, options = {}) {
+  const marker = taoDauNhanDuLieuTest(id, 'shift-request');
+  await moTrangYeuCauDoiCa(page);
+  const fixture = dangKyDuLieuTest(page, {
     type: 'shiftRequest', route: ROUTES.requests, marker, searchKey: null, created: false,
   });
-  const form = await openCreateForm(page);
+  const form = await moBieuMauTaoMoi(page);
 
   // Chọn Employee và Shift (bỏ phần mã nhân viên "(NTI001)" ở cuối tên)
-  const employeeOption = options.employee || await selectWidgetOption(page, form, ['Employee', 'Employees'], {
+  const employeeOption = options.employee || await chonTuyChonWidget(page, form, ['Employee', 'Employees'], {
     allowFirstWidget: true, selectors: ['select[name="employee_id"]'],
   });
   const employee = employeeOption ? employeeOption.replace(/\s+\((?:NTI|PEP)\d+\)$/i, '').trim() : employeeOption;
-  const shift = options.shift || await selectWidgetOption(page, form, ['Requesting Shift', 'Shift'], {
+  const shift = options.shift || await chonTuyChonWidget(page, form, ['Requesting Shift', 'Shift'], {
     allowFirstWidget: true, selectors: ['select[name="shift_id"]'],
   });
 
   // Ngày yêu cầu (ngẫu nhiên rất xa để tránh trùng lịch)
-  const initial = randomRange(3);
+  const initial = taoKhoangNgayNgauNhien(MODULE_DATA.randomDate.defaultSpanDays);
   let requestedDate = options.date || initial.date;
-  let requestedTill = options.permanent ? null : (options.till || (options.date ? addDaysIso(options.date, 3) : initial.till));
+  let requestedTill = options.permanent ? null : (options.till || (options.date ? congNgayTheoISO(options.date, 3) : initial.till));
 
   const fillDates = async (date, till) => {
-    await fillField(form, ['Requested Date', 'Start Date'], date, ['input[name="requested_date"]']);
+    await dienTruongBieuMau(form, ['Requested Date', 'Start Date'], date, ['input[name="requested_date"]']);
     if (!options.permanent) {
-      await fillField(form, ['Requested Till', 'Requested Till Date', 'End Date'], till,
+      await dienTruongBieuMau(form, ['Requested Till', 'Requested Till Date', 'End Date'], till,
         ['input[name="requested_till"]', 'input[name="requested_till_date"]']);
     }
   };
   await fillDates(requestedDate, requestedTill);
-  if (options.permanent) await clickToggle(form, ['Permanent Request']);
+  if (options.permanent) await bamCongTac(form, ['Permanent Request']);
 
   if (options.description !== null) {
-    await fillField(form, ['Description'], options.description || marker,
+    await dienTruongBieuMau(form, ['Description'], options.description || marker,
       ['textarea[name="description"]', 'input[name="description"]']);
   }
 
@@ -1497,8 +1545,8 @@ async function createShiftRequestFixture(page, id, options = {}) {
     let created = false;
     let lastMessages = [];
     for (let attempt = 0; attempt <= MAX_DATE_RETRIES; attempt += 1) {
-      const result = await submitForm(page, form);
-      if (await waitForModalClose(page)) { created = true; break; }
+      const result = await guiBieuMau(page, form);
+      if (await choHopThoaiDong(page)) { created = true; break; }
 
       lastMessages = result.validationMessages;
       const conflict = /already exists/i.test(lastMessages.join(' '))
@@ -1506,7 +1554,7 @@ async function createShiftRequestFixture(page, id, options = {}) {
       if (!conflict || attempt === MAX_DATE_RETRIES) break;
 
       // Trùng lịch -> đổi sang khoảng ngày khác rồi gửi lại
-      const next = randomRange(3);
+      const next = taoKhoangNgayNgauNhien(MODULE_DATA.randomDate.defaultSpanDays);
       requestedDate = next.date;
       requestedTill = options.permanent ? null : next.till;
       await fillDates(requestedDate, requestedTill);
@@ -1517,16 +1565,16 @@ async function createShiftRequestFixture(page, id, options = {}) {
     }
 
     // Xác nhận dòng đã xuất hiện trong danh sách
-    await settle(page, 2000);
-    await openShiftRequests(page);
-    await doSearch(page, employee);
-    await expect.poll(async () => rowsForShiftFixture(page, fixture).count(), {
+    await choTrangOnDinh(page, 2000);
+    await moTrangYeuCauDoiCa(page);
+    await thucHienTimKiem(page, employee);
+    await expect.poll(async () => timDongTheoFixtureYeuCauDoiCa(page, fixture).count(), {
       timeout: 15000,
       message: `Không thấy đúng dòng Shift Request vừa tạo: Employee=${employee}, Shift=${shift}, `
         + `Requested Date=${requestedDate}, Requested Till=${requestedTill || 'Permanent'}.`,
     }).toBeGreaterThan(0);
     fixture.created = true;
-    await doSearch(page, '');
+    await thucHienTimKiem(page, '');
   }
 
   return { fixture, marker, employee, shift, requestedDate, requestedTill, form };
@@ -1536,39 +1584,39 @@ async function createShiftRequestFixture(page, id, options = {}) {
  * Xóa 1 fixture. Request đã Approved thì nút Delete bị disable
  * → Reject trước (tối đa 1 lần) rồi mới xóa được.
  */
-async function deleteFixture(page, fixture) {
-  await openShiftRequests(page);
+async function xoaDuLieuTest(page, fixture) {
+  await moTrangYeuCauDoiCa(page);
   let rejected = false;
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const term = fixture.cleanupSearch || fixture.employee || fixture.marker;
-    if (term) await doSearch(page, term);
+    if (term) await thucHienTimKiem(page, term);
 
-    const rows = rowsForShiftFixture(page, fixture);
+    const rows = timDongTheoFixtureYeuCauDoiCa(page, fixture);
     if (!(await rows.count())) return;
     const row = rows.first();
 
-    const deleteBtn = rowButton(row, 'Delete');
+    const deleteBtn = timNutTrongDong(row, 'Delete');
     if (await deleteBtn.count()) {
-      await clickAndConfirm(page, deleteBtn, true);
+      await bamVaXacNhan(page, deleteBtn, true);
       continue;
     }
 
-    const rejectBtn = rowButton(row, 'Reject');
+    const rejectBtn = timNutTrongDong(row, 'Reject');
     if (rejected || !(await rejectBtn.count())) return;
-    await clickAndConfirm(page, rejectBtn, true);
+    await bamVaXacNhan(page, rejectBtn, true);
     rejected = true;
   }
 }
 
 /** Xóa tất cả fixture đã tạo (theo thứ tự ngược). */
-async function cleanupCreatedFixtures(page) {
+async function donDepDuLieuTestDaTao(page) {
   if (page.isClosed()) return;
   const fixtures = Array.isArray(page.__tcFixtures) ? [...page.__tcFixtures].reverse() : [];
   const errors = [];
   for (const fixture of fixtures) {
     if (!fixture.created) continue;
     try {
-      await deleteFixture(page, fixture);
+      await xoaDuLieuTest(page, fixture);
     } catch (e) {
       if (/Test ended|Target closed|has been closed/i.test(e.message)) {
         console.warn(`[cleanup skipped] ${fixture.marker}: ${e.message}`);
