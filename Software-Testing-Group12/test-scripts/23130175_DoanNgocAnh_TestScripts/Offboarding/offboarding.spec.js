@@ -1,4 +1,5 @@
 const { test, expect } = require("../Support/fixture");
+const duLieuTest = require("../../../test-data/23130017_DoanNgocAnh/offboarding.json");
 const { moLocUI, kiemTraTruongLocUI } = require("../Support/helpers-ui");
 const { moTrang, dongDuLieu, cotTheoTen, bangCoCot, kiemTraNgayISO, canDuLieu, kiemTraTieuDe, kiemTraDanhSach, kiemTraKhongLoi } = require("../Support/helpers");
 
@@ -100,9 +101,9 @@ test("UI-OF-02 Nhập và xóa từ khóa tìm kiếm", async ({ page }) => {
   const oTim = page.locator('input[placeholder*="search" i]:visible, input[name="search"]:visible, input[type="search"]:visible').first();
   await expect(oTim).toBeEditable();
   // Chỉ kiểm tra thao tác nhập/xóa và không lỗi, không khẳng định tính đúng của kết quả lọc.
-  await oTim.fill("QA_NO_EMPLOYEE_91744");
+  await oTim.fill(duLieuTest.searches.noEmployee);
   await oTim.press("Enter");
-  await expect(oTim).toHaveValue("QA_NO_EMPLOYEE_91744");
+  await expect(oTim).toHaveValue(duLieuTest.searches.noEmployee);
   await kiemTraKhongLoi(page);
   await oTim.fill("");
   await oTim.press("Enter");
@@ -247,7 +248,7 @@ test("OF-11 Hiển thị qua List và Card", async ({ page }) => {
 test("OF-12 Tìm quy trình theo tên", async ({ page }) => {
   const a = await moQuyTrinhOF(page);
   const o = await bs.oTimKiem(page);
-  await bs.tim(page, o, "QA_NO_PROCESS_91744");
+  await bs.tim(page, o, duLieuTest.searches.noProcess);
   await expect.poll(() => tenQuyTrinhOF(page)).toEqual([]);
   await bs.tim(page, o, a);
   await expect.poll(async () => {
@@ -259,7 +260,7 @@ test("OF-12 Tìm quy trình theo tên", async ({ page }) => {
 async function timRongOF(page) {
   const a = await moQuyTrinhOF(page);
   const o = await bs.oTimKiem(page);
-  await bs.tim(page, o, "QA_NO_PROCESS_91744");
+  await bs.tim(page, o, duLieuTest.searches.noProcess);
   await expect.poll(() => tenQuyTrinhOF(page)).toEqual([]);
   await bs.thongBaoRong(page);
   return { a, o };

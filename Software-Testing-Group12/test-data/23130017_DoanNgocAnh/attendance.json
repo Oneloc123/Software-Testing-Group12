@@ -1,0 +1,23 @@
+{
+  "searches": {
+    "noEmployee": "QA_NO_EMPLOYEE_91744"
+  },
+  "invalidDateRange": {
+    "from": "2026-11-02",
+    "to": "2026-11-01"
+  },
+  "months": {
+    "thirtyDay": {
+      "month": "2026-11",
+      "days": 30
+    },
+    "leapFebruary": {
+      "month": "2024-02",
+      "days": 29
+    },
+    "commonFebruary": {
+      "month": "2025-02",
+      "days": 28
+    }
+  }
+}
