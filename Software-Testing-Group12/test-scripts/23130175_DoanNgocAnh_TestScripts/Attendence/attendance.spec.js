@@ -1,4 +1,5 @@
 const { test, expect } = require("../Support/fixture");
+const duLieuTest = require("../../../test-data/23130017_DoanNgocAnh/attendance.json");
 const { moLocUI, dongLocUI } = require("../Support/helpers-ui");
 const { moTrang, dongDuLieu, cotTheoTen, bangCoCot, kiemTraNgayISO, canDuLieu, kiemTraTieuDe, kiemTraDanhSach, taiLaiTrang, moBoLoc, dongBoLoc } = require("../Support/helpers");
 
@@ -231,7 +232,7 @@ test("AT-09 Loại ngày ngoài khoảng", async ({ page }) => {
 
 test("AT-10 Khoảng ngày đảo ngược", async ({ page }) => {
   await moLichSuAT(page);
-  const loc = await locKhoangNgay(page, "2026-11-02", "2026-11-01");
+  const loc = await locKhoangNgay(page, duLieuTest.invalidDateRange.from, duLieuTest.invalidDateRange.to);
   const invalid = await loc.from.evaluate(e => !e.checkValidity()) || await loc.to.evaluate(e => !e.checkValidity());
   if (invalid) {
     expect(invalid).toBe(true);
@@ -282,15 +283,15 @@ async function kiemTraThangAT(page, thang, soNgay) {
 }
 
 test("AT-15 Ngày cuối tháng 30 ngày", async ({ page }) => {
-  await kiemTraThangAT(page, "2026-11", 30);
+  await kiemTraThangAT(page, duLieuTest.months.thirtyDay.month, duLieuTest.months.thirtyDay.days);
 });
 
 test("AT-16 Ngày cuối tháng nhuận", async ({ page }) => {
-  await kiemTraThangAT(page, "2024-02", 29);
+  await kiemTraThangAT(page, duLieuTest.months.leapFebruary.month, duLieuTest.months.leapFebruary.days);
 });
 
 test("AT-17 Ngày cuối tháng thường", async ({ page }) => {
-  await kiemTraThangAT(page, "2025-02", 28);
+  await kiemTraThangAT(page, duLieuTest.months.commonFebruary.month, duLieuTest.months.commonFebruary.days);
 });
 
 test("AT-22 Tìm người đang có trong bảng", async ({ page }) => {
@@ -303,7 +304,7 @@ test("AT-22 Tìm người đang có trong bảng", async ({ page }) => {
   expect(ten).not.toBe("");
   const o = page.locator("#ms-search-input");
   await expect(o).toBeEditable();
-  await o.fill("QA_NO_EMPLOYEE_91744");
+  await o.fill(duLieuTest.searches.noEmployee);
   await expect(names).toHaveCount(0);
   await expect(page.getByText(/no employees match the filters/i)).toBeVisible();
   await o.fill(ten);
