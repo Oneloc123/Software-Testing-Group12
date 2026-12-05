@@ -1,0 +1,9 @@
+{
+  "searches": {
+    "noCandidate": "QA_NO_CANDIDATE_91744"
+  },
+  "canceledItemPrefixes": {
+    "stage": "QA_STAGE_ON_",
+    "task": "QA_TASK_ON_"
+  }
+}
