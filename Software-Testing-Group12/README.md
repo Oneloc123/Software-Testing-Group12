@@ -26,7 +26,7 @@ Dự án sử dụng **Playwright** (JavaScript và TypeScript) để tự độ
 | :-: | :--- | :--- | :--- | :--- | :--- | ---: |
 | 1 | `23130017` | Đoàn Ngọc Ánh | `NgocAnh998` | `23130175_DoanNgocAnh_TestScripts/` | Attendance, Onboarding, Offboarding | 33 |
 | 2 | `23130107` | Nguyễn Đình Hiếu | `hieuquenbt` | `23130197_NguyenDinhHieu_TestScripts/` | Bonus Points, Projects, Tickets Configuration | 84 |
-| 3 | `23130111` | Lại Thị Hòa | `LaiThiHoa01` | `23130111_LaiThiHoa_TestScripts/` | Employees, Payroll Allowances, Leave Requests | 124 |
+| 3 | `23130111` | Lại Thị Hoa | `LaiThiHoa01` | `23130111_LaiThiHoa_TestScripts/` | Employees, Payroll Allowances, Leave Requests | 124 |
 | 4 | `23130175` | Trần Bửu Lộc | `Oneloc123` | `23130175_TranBuuLoc_TestScripts/` | Scheduled Interviews, Rotating Shift Assign, Shift Requests | 80 |
 | 5 | `23130197` | Đặng Hoài Nam | `23130197-Nam` | `23130197_DangHoaiNam_TestScripts/` | Recruitment Candidates, Assets, Performance Meetings & Defect Regression | 105 |
 
@@ -147,7 +147,7 @@ npm run test:nguyen-dinh-hieu
 ### Chạy trực tiếp theo đường dẫn file/thư mục
 
 ```bash
-# Bộ test của Lại Thị Hòa
+# Bộ test của Lại Thị Hoa
 npx playwright test test-scripts/23130111_LaiThiHoa_TestScripts/
 
 # Bộ test của Đoàn Ngọc Ánh
